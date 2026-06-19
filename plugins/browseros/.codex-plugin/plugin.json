@@ -20,6 +20,8 @@
     "category": "Developer Tools",
     "capabilities": ["Read", "Write"],
     "websiteURL": "https://browseros.com",
-    "brandColor": "#0EA5E9"
+    "brandColor": "#0EA5E9",
+    "logo": "./assets/logo.png",
+    "composerIcon": "./assets/icon.png"
   }
 }
