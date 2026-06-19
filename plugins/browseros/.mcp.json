@@ -1,0 +1,6 @@
+{
+  "browseros": {
+    "command": "node",
+    "args": ["./server/wrapper.js"]
+  }
+}
