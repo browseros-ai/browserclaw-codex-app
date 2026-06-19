@@ -108,7 +108,8 @@ Restart the Codex desktop app. BrowserOS shows up under your local marketplace; 
 
 ```
 .
-├── marketplace.json              # makes this repo install-able as a Codex marketplace
+├── .agents/plugins/
+│   └── marketplace.json          # makes this repo install-able as a Codex marketplace
 ├── README.md
 ├── LICENSE
 ├── .github/workflows/
