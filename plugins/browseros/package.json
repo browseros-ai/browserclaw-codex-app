@@ -14,11 +14,14 @@
     "url": "https://github.com/browseros-ai/browseros-codex-app/issues"
   },
   "type": "module",
-  "main": "server/wrapper.js",
+  "main": "dist/wrapper.js",
   "engines": {
     "node": ">=18"
   },
-  "dependencies": {
+  "scripts": {
+    "build": "bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'"
+  },
+  "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0"
   }
 }

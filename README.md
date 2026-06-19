@@ -1,37 +1,34 @@
-# BrowserOS for OpenAI Codex
+# BrowserOS for the Codex Desktop App
 
-Drive a real Chromium browser from Codex. After installing BrowserOS and this plugin, Codex reaches for BrowserOS whenever it needs to browse, search a real site, click through a flow, scrape a page, or capture visual evidence.
+Drive a real Chromium browser from the Codex desktop app. After installing BrowserOS and this plugin, Codex reaches for BrowserOS whenever it needs to browse, search a real site, click through a flow, scrape a page, or capture visual evidence.
 
 ## How it works
 
-This plugin is a thin discovery wrapper. The real browser surface lives in the [BrowserOS](https://browseros.com) desktop app, which embeds an MCP server. The wrapper auto-detects the running BrowserOS instance on the user's machine and forwards Codex's tool calls to it over stdio.
+This plugin is a thin discovery wrapper. The real browser surface lives in the [BrowserOS](https://browseros.com) desktop app, which embeds an MCP server. The wrapper auto-detects the running BrowserOS instance on your machine and forwards Codex's tool calls to it over stdio.
 
 ```
-Codex  <->  wrapper (stdio MCP)  <->  BrowserOS app (HTTP MCP)
+Codex desktop app  <->  wrapper (stdio MCP)  <->  BrowserOS app (HTTP MCP)
 ```
 
 ## Prerequisites
 
-Three one-time installs:
-
-1. **BrowserOS** from https://browseros.com (a Chromium-based browser with an embedded MCP server).
-2. **Codex CLI** from https://developers.openai.com/codex.
+1. **BrowserOS** from https://browseros.com.
+2. **Codex desktop app** from https://developers.openai.com/codex/app.
 3. **Node.js 18 or newer** on PATH. Codex does not bundle a Node runtime; the wrapper needs your system Node. Check with `node --version`.
 
 ## Install
 
-Add this repo as a Codex marketplace, then install the plugin from it.
+OpenAI's curated plugin directory inside the Codex app does not accept third-party submissions yet, so installation is a one-time terminal command. After that everything is managed inside the desktop app's **Plugins** panel.
 
 ```bash
 codex plugin marketplace add browseros-ai/browseros-codex-app
-codex /plugins
 ```
 
-In the `/plugins` browser, find **BrowserOS** under "Developer Tools" and select **Install plugin**.
+Restart the Codex desktop app. Open **Plugins** from the workspace dropdown. BrowserOS appears under **Created by you** (or **Shared with you** if a workspace member added it for you). Click it and select **Install**.
 
 ## Verify it works
 
-Open BrowserOS, then in Codex ask:
+Open BrowserOS, then in the Codex desktop app start a new chat and ask:
 
 > Open browseros.com in a new tab and tell me the page title.
 
@@ -39,16 +36,24 @@ Codex should call BrowserOS's `navigate` and `read` tools (surfaced as `mcp__bro
 
 ## Configuration
 
-Most users do not need to configure anything. The wrapper reads `~/.browseros/server.json` to find the live BrowserOS MCP URL, and falls back to common ports.
+Most users do not need to configure anything. The wrapper reads `~/.browseros/server.json` to discover the live BrowserOS MCP URL, and falls back to common ports.
 
-If BrowserOS runs on a non-default host or port, set the override before launching Codex:
+If BrowserOS runs on a non-default host or port, add an override to `~/.codex/config.toml`:
 
-```bash
-export BROWSEROS_URL_OVERRIDE=http://127.0.0.1:9300
-codex
+```toml
+[plugins."browseros@browseros".mcp_servers.browseros.env]
+BROWSEROS_URL_OVERRIDE = "http://127.0.0.1:9300"
 ```
 
-Codex's plugin model does not surface a UI field for this value; the shell environment variable is the supported override.
+Restart the Codex desktop app and the override takes effect on the next plugin spawn. (The Codex desktop app's Settings UI does not surface per-plugin env vars; `config.toml` is the documented path.)
+
+## Update
+
+Pull the latest published version with one terminal command, then restart the Codex desktop app.
+
+```bash
+codex plugin marketplace upgrade browseros
+```
 
 ## Troubleshooting
 
@@ -62,32 +67,42 @@ Tell Codex explicitly: "Use BrowserOS to do X." The bundled skill nudges this ro
 
 **Empty tool list.**
 
-Confirm BrowserOS is installed and has been launched at least once (`ls ~/.browseros/server.json` should succeed). Restart Codex after installing the plugin.
+Confirm BrowserOS is installed and has been launched at least once (`ls ~/.browseros/server.json` should succeed). Restart the Codex desktop app after installing the plugin.
 
-## Sideload a local build
+## Local development
 
-For developing or testing changes without going through the public marketplace add:
+The runtime artifact is a single bundled file at `plugins/browseros/dist/wrapper.js`. Source lives at `plugins/browseros/server/*.js`. The bundle is produced by Bun.
 
 ```bash
-# 1. Clone this repo somewhere convenient.
-git clone https://github.com/browseros-ai/browseros-codex-app ~/code/browseros-codex-app
+# One-time setup
+cd plugins/browseros
+bun install
 
-# 2. Wire it into your personal marketplace.
+# After editing server/*.js:
+bun run build
+```
+
+`bun run build` runs `bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'`. The dist file is committed to the repo; CI (.github/workflows/build-check.yml) fails any PR where `dist/` does not match the source.
+
+To test a local clone end-to-end against the Codex desktop app, wire it in as a personal marketplace:
+
+```bash
+mkdir -p ~/.agents/plugins
 cat > ~/.agents/plugins/marketplace.json <<'EOF'
 {
   "name": "browseros-local",
   "interface": { "displayName": "BrowserOS (local)" },
   "plugins": [{
     "name": "browseros",
-    "source": { "source": "local", "path": "/Users/you/code/browseros-codex-app/plugins/browseros" },
+    "source": { "source": "local", "path": "/absolute/path/to/browseros-codex-app/plugins/browseros" },
     "policy": { "installation": "AVAILABLE", "authentication": "ON_FIRST_USE" },
     "category": "Developer Tools"
   }]
 }
 EOF
-
-# 3. Restart Codex, open /plugins, install BrowserOS from "browseros-local".
 ```
+
+Restart the Codex desktop app. BrowserOS shows up under your local marketplace; install from there.
 
 ## Repo layout
 
@@ -96,20 +111,26 @@ EOF
 ├── marketplace.json              # makes this repo install-able as a Codex marketplace
 ├── README.md
 ├── LICENSE
+├── .github/workflows/
+│   └── build-check.yml           # fails PRs whose dist/ is out of date
 └── plugins/
-    └── browseros/                # the plugin itself
-        ├── .codex-plugin/        # plugin.json lives here (added in a follow-up PR)
-        ├── skills/browseros/     # SKILL.md (added in a follow-up PR)
-        ├── server/               # wrapper.js, discovery.js, transport.js (added in a follow-up PR)
-        ├── assets/               # icon, logo, screenshots (added in a follow-up PR)
-        ├── package.json          # @modelcontextprotocol/sdk dep (added in a follow-up PR)
-        ├── .mcp.json             # stdio MCP server config (added in a follow-up PR)
-        └── README.md
+    └── browseros/
+        ├── .codex-plugin/
+        │   └── plugin.json       # Codex plugin manifest
+        ├── .mcp.json             # stdio MCP server entry: node ./dist/wrapper.js
+        ├── skills/
+        │   └── browseros/        # SKILL.md (added in a follow-up)
+        ├── server/               # source files: wrapper.js, discovery.js, transport.js
+        ├── dist/
+        │   └── wrapper.js        # committed bundle; what Codex actually spawns
+        ├── assets/               # icons, screenshots (added in a follow-up)
+        ├── package.json
+        └── bun.lock
 ```
 
 ## Status
 
-Pre-release. The repo is currently private during bring-up. Public release will track the first tagged version. Distribution via OpenAI's official Codex plugin directory will follow once self-serve publishing opens up.
+Pre-release. The repo is currently private during bring-up. Public release will track the first tagged version. Submission to OpenAI's official Codex plugin directory will follow once self-serve publishing opens up.
 
 ## License
 
