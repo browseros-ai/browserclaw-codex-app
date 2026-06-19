@@ -1,0 +1,21 @@
+{
+  "name": "browseros",
+  "interface": {
+    "displayName": "BrowserOS",
+    "shortDescription": "Drive a real Chromium browser from Codex via BrowserOS."
+  },
+  "plugins": [
+    {
+      "name": "browseros",
+      "source": {
+        "source": "local",
+        "path": "./plugins/browseros"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_FIRST_USE"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
