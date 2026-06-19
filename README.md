@@ -95,7 +95,7 @@ cat > ~/.agents/plugins/marketplace.json <<'EOF'
   "plugins": [{
     "name": "browseros",
     "source": { "source": "local", "path": "/absolute/path/to/browseros-codex-app/plugins/browseros" },
-    "policy": { "installation": "AVAILABLE", "authentication": "ON_FIRST_USE" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
     "category": "Developer Tools"
   }]
 }
