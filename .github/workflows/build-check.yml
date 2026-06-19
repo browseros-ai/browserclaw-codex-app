@@ -1,0 +1,51 @@
+name: Build check
+
+# Fail a PR when plugins/browseros/dist/ is not the exact output of building
+# the current server/ sources. The committed dist is the runtime artifact
+# Codex spawns at install time; if it drifts from source, users get stale
+# behaviour even though source changes look reviewed.
+
+on:
+  pull_request:
+    paths:
+      - 'plugins/browseros/server/**'
+      - 'plugins/browseros/dist/**'
+      - 'plugins/browseros/package.json'
+      - 'plugins/browseros/bun.lock'
+      - '.github/workflows/build-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-dist:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/browseros
+    steps:
+      # Third-party actions are pinned to immutable commit SHAs so a
+      # supply-chain compromise of the upstream repo cannot silently change
+      # what runs at PR-check time.
+      - name: Check out repo
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Install deps (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Rebuild dist
+        run: bun run build
+
+      - name: Fail if dist/ drifted from source
+        run: |
+          set -euo pipefail
+          if ! git diff --exit-code dist/; then
+            echo "::error::plugins/browseros/dist/ is out of date with plugins/browseros/server/. Run 'cd plugins/browseros && bun run build' locally and commit the result."
+            exit 1
+          fi
+          echo "dist/ matches source."
