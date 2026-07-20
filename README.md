@@ -36,14 +36,16 @@ Codex should call BrowserOS's `navigate` and `read` tools (surfaced as `mcp__bro
 
 ## Configuration
 
-Most users do not need to configure anything. The wrapper reads `~/.browseros/server.json` to discover the live BrowserOS MCP URL, and falls back to common ports.
+Most users do not need to configure anything. The wrapper reads `~/.browserclaw/runtime.json` to discover the live BrowserOS MCP URL, and falls back to common ports.
 
 If BrowserOS runs on a non-default host or port, add an override to `~/.codex/config.toml`:
 
 ```toml
 [plugins."browseros@browseros".mcp_servers.browseros.env]
-BROWSEROS_URL_OVERRIDE = "http://127.0.0.1:9300"
+BROWSERCLAW_URL_OVERRIDE = "http://127.0.0.1:9300"
 ```
+
+The older `BROWSEROS_URL_OVERRIDE` name is still accepted as a legacy alias.
 
 Restart the Codex desktop app and the override takes effect on the next plugin spawn. (The Codex desktop app's Settings UI does not surface per-plugin env vars; `config.toml` is the documented path.)
 
@@ -67,7 +69,7 @@ Tell Codex explicitly: "Use BrowserOS to do X." The bundled skill nudges this ro
 
 **Empty tool list.**
 
-Confirm BrowserOS is installed and has been launched at least once (`ls ~/.browseros/server.json` should succeed). Restart the Codex desktop app after installing the plugin.
+Confirm BrowserOS is installed and has been launched at least once (`ls ~/.browserclaw/runtime.json` should succeed). Restart the Codex desktop app after installing the plugin.
 
 ## Local development
 

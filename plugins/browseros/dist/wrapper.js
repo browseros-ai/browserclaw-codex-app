@@ -14262,7 +14262,8 @@ class StdioServerTransport {
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-var SERVER_JSON_PATH = join(homedir(), ".browseros", "server.json");
+var CONFIG_DIR = join(homedir(), ".browserclaw");
+var RUNTIME_JSON_PATH = join(CONFIG_DIR, "runtime.json");
 var COMMON_PORTS = [9100, 9200, 9300];
 var PROBE_TIMEOUT_MS = 1000;
 function normalizeUrl(raw) {
@@ -14281,12 +14282,21 @@ function normalizeUrl(raw) {
     return null;
   }
 }
-async function fromEnvOverride() {
-  return normalizeUrl(process.env.BROWSEROS_URL_OVERRIDE);
+function readOverrideEnv() {
+  const primary = process.env.BROWSERCLAW_URL_OVERRIDE;
+  if (typeof primary === "string" && primary.trim().length > 0)
+    return primary;
+  const legacy = process.env.BROWSEROS_URL_OVERRIDE;
+  if (typeof legacy === "string" && legacy.trim().length > 0)
+    return legacy;
+  return;
 }
-async function fromServerJson() {
+async function fromEnvOverride() {
+  return normalizeUrl(readOverrideEnv());
+}
+async function fromRuntimeJson() {
   try {
-    const raw = await readFile(SERVER_JSON_PATH, "utf8");
+    const raw = await readFile(RUNTIME_JSON_PATH, "utf8");
     const parsed = JSON.parse(raw);
     return normalizeUrl(parsed?.url);
   } catch {
@@ -14316,7 +14326,7 @@ async function fromCommonPorts() {
   return results.find(Boolean) ?? null;
 }
 async function discoverBaseUrl() {
-  return await fromEnvOverride() || await fromServerJson() || await fromCommonPorts();
+  return await fromEnvOverride() || await fromRuntimeJson() || await fromCommonPorts();
 }
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/experimental/tasks/client.js

@@ -2,8 +2,9 @@
  * Resolve a BrowserOS base URL or return null.
  *
  * Priority (first match wins):
- *   1. BROWSEROS_URL_OVERRIDE env var (populated from user_config.url)
- *   2. ~/.browseros/server.json `url` field
+ *   1. BROWSERCLAW_URL_OVERRIDE env var (populated from user config).
+ *      BROWSEROS_URL_OVERRIDE is still accepted as a legacy alias.
+ *   2. ~/.browserclaw/runtime.json `url` field
  *   3. Probe common ports 9100, 9200, 9300 for GET <base>/health -> 200
  *
  * Pure module: no SDK imports, no caching, no shared mutable state.
@@ -13,7 +14,8 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-const SERVER_JSON_PATH = join(homedir(), '.browseros', 'server.json')
+const CONFIG_DIR = join(homedir(), '.browserclaw')
+const RUNTIME_JSON_PATH = join(CONFIG_DIR, 'runtime.json')
 const COMMON_PORTS = [9100, 9200, 9300]
 const PROBE_TIMEOUT_MS = 1000
 
@@ -38,13 +40,26 @@ function normalizeUrl(raw) {
   }
 }
 
-async function fromEnvOverride() {
-  return normalizeUrl(process.env.BROWSEROS_URL_OVERRIDE)
+/**
+ * Read the user's URL override. Prefers BROWSERCLAW_URL_OVERRIDE; accepts
+ * BROWSEROS_URL_OVERRIDE as a legacy alias so existing ~/.codex/config.toml
+ * entries keep working. Returns the raw string or undefined.
+ */
+function readOverrideEnv() {
+  const primary = process.env.BROWSERCLAW_URL_OVERRIDE
+  if (typeof primary === 'string' && primary.trim().length > 0) return primary
+  const legacy = process.env.BROWSEROS_URL_OVERRIDE
+  if (typeof legacy === 'string' && legacy.trim().length > 0) return legacy
+  return undefined
 }
 
-async function fromServerJson() {
+async function fromEnvOverride() {
+  return normalizeUrl(readOverrideEnv())
+}
+
+async function fromRuntimeJson() {
   try {
-    const raw = await readFile(SERVER_JSON_PATH, 'utf8')
+    const raw = await readFile(RUNTIME_JSON_PATH, 'utf8')
     const parsed = JSON.parse(raw)
     return normalizeUrl(parsed?.url)
   } catch {
@@ -91,7 +106,7 @@ async function fromCommonPorts() {
 export async function discoverBaseUrl() {
   return (
     (await fromEnvOverride()) ||
-    (await fromServerJson()) ||
+    (await fromRuntimeJson()) ||
     (await fromCommonPorts())
   )
 }
