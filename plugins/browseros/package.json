@@ -19,7 +19,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'"
+    "build": "bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'",
+    "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0"

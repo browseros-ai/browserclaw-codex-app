@@ -1,0 +1,38 @@
+name: Test
+
+# Run the discovery unit tests on any PR that touches the plugin's server
+# source or the tests themselves. The tests exercise only the pure discovery
+# and on-disk-discovery modules (no MCP SDK, no network), so no dependency
+# install is needed.
+
+on:
+  pull_request:
+    paths:
+      - 'plugins/browseros/server/**'
+      - 'plugins/browseros/test/**'
+      - 'plugins/browseros/package.json'
+      - '.github/workflows/test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/browseros
+    steps:
+      # Third-party actions are pinned to immutable commit SHAs so a
+      # supply-chain compromise of the upstream repo cannot silently change
+      # what runs at PR-check time.
+      - name: Check out repo
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+
+      - name: Run unit tests
+        run: npm test
