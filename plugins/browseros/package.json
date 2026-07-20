@@ -20,7 +20,8 @@
   },
   "scripts": {
     "build": "bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "smoke": "node scripts/smoke.js"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0"

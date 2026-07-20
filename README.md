@@ -86,6 +86,24 @@ bun run build
 
 `bun run build` runs `bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'`. The dist file is committed to the repo; CI (.github/workflows/build-check.yml) fails any PR where `dist/` does not match the source.
 
+### Tests
+
+Unit tests cover the discovery logic (loopback guard, env-var precedence, and the on-disk source readers). They import the pure discovery modules directly, so no build or running BrowserOS is needed:
+
+```bash
+npm test
+```
+
+CI (.github/workflows/test.yml) runs them on every PR that touches `server/` or `test/`.
+
+### Smoke test
+
+The smoke harness spawns the bundled wrapper and drives it over stdio, asserting the disconnect, loopback-rejection, and (if BrowserOS is running) happy paths. It needs a fresh build and, for the happy path, a running BrowserOS:
+
+```bash
+bun run build && npm run smoke
+```
+
 To test a local clone end-to-end against the Codex desktop app, wire it in as a personal marketplace:
 
 ```bash
