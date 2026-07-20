@@ -1,6 +1,6 @@
 {
   "name": "browseros",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Drive a real Chromium browser from Codex via BrowserOS.",
   "author": {
     "name": "BrowserOS",
