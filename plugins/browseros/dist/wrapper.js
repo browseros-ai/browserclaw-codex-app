@@ -6607,7 +6607,7 @@ var require_dist = __commonJS((exports, module) => {
 
 // server/wrapper.js
 import { readFile as readFile2 } from "node:fs/promises";
-import { dirname, join as join2 } from "node:path";
+import { dirname, join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // node_modules/zod/v4/core/core.js
@@ -14259,20 +14259,109 @@ class StdioServerTransport {
 }
 
 // server/discovery.js
-import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
+import { join as join2 } from "node:path";
+
+// server/on-disk-discovery.js
+import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
-var CONFIG_DIR = join(homedir(), ".browserclaw");
-var RUNTIME_JSON_PATH = join(CONFIG_DIR, "runtime.json");
-var COMMON_PORTS = [9100, 9200, 9300];
+var RUNTIME_REL = "runtime.json";
+var MANIFEST_REL = "mcp-manager/manifest.json";
+var LOG_REL = "claw-server.log";
+var LOG_LISTEN_MSG = "claw-server listening";
+var LOG_TAIL_BYTES = 1024 * 1024;
+async function readRuntimeUrl(configDir) {
+  const path = join(configDir, RUNTIME_REL);
+  let raw;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+  try {
+    const doc2 = JSON.parse(raw);
+    return typeof doc2?.url === "string" ? doc2.url : null;
+  } catch {
+    return null;
+  }
+}
+async function readManifestUrl(configDir) {
+  const path = join(configDir, MANIFEST_REL);
+  let raw;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+  let doc2;
+  try {
+    doc2 = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const entry = doc2?.servers?.BrowserClaw;
+  const spec = entry?.spec;
+  if (!spec || typeof spec.url !== "string")
+    return null;
+  const transport = typeof spec.transport === "string" ? spec.transport : spec.transport?.type;
+  if (transport !== "http" && transport !== "sse")
+    return null;
+  return spec.url;
+}
+async function readLogUrl(configDir) {
+  const path = join(configDir, LOG_REL);
+  let handle;
+  try {
+    handle = await open(path, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const stat = await handle.stat();
+    const size = stat.size;
+    if (size <= 0)
+      return null;
+    const len = Math.min(size, LOG_TAIL_BYTES);
+    const position = size - len;
+    const buf = Buffer.alloc(len);
+    await handle.read(buf, 0, len, position);
+    const text = buf.toString("utf8");
+    const lines = text.split(`
+`);
+    if (position > 0 && lines.length > 0)
+      lines.shift();
+    for (let i = lines.length - 1;i >= 0; i--) {
+      const line = lines[i].trim();
+      if (!line)
+        continue;
+      let obj;
+      try {
+        obj = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (obj && obj.msg === LOG_LISTEN_MSG && typeof obj.url === "string") {
+        return obj.url;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+// server/discovery.js
+var DEFAULT_URL = "http://127.0.0.1:9200";
+var HEALTH_PATH = "/system/health";
+var CONFIG_DIR = join2(homedir(), ".browserclaw");
 var PROBE_TIMEOUT_MS = 1000;
 function normalizeUrl(raw) {
   if (typeof raw !== "string" || raw.length === 0)
     return null;
   let trimmed = raw.trim().replace(/\/+$/, "");
-  if (/\/mcp$/i.test(trimmed)) {
-    trimmed = trimmed.slice(0, -4);
-  }
+  trimmed = trimmed.replace(/\/(mcp|sse)$/i, "");
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
@@ -14291,23 +14380,11 @@ function readOverrideEnv() {
     return legacy;
   return;
 }
-async function fromEnvOverride() {
-  return normalizeUrl(readOverrideEnv());
-}
-async function fromRuntimeJson() {
-  try {
-    const raw = await readFile(RUNTIME_JSON_PATH, "utf8");
-    const parsed = JSON.parse(raw);
-    return normalizeUrl(parsed?.url);
-  } catch {
-    return null;
-  }
-}
 async function probeHealth(baseUrl) {
   const controller = new AbortController;
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
-    const res = await fetch(`${baseUrl}/health`, {
+    const res = await fetch(`${baseUrl}${HEALTH_PATH}`, {
       method: "GET",
       signal: controller.signal
     });
@@ -14318,15 +14395,27 @@ async function probeHealth(baseUrl) {
     clearTimeout(timer);
   }
 }
-async function fromCommonPorts() {
-  const results = await Promise.all(COMMON_PORTS.map(async (port) => {
-    const candidate = `http://127.0.0.1:${port}`;
-    return await probeHealth(candidate) ? candidate : null;
-  }));
-  return results.find(Boolean) ?? null;
-}
 async function discoverBaseUrl() {
-  return await fromEnvOverride() || await fromRuntimeJson() || await fromCommonPorts();
+  const override = normalizeUrl(readOverrideEnv());
+  if (override) {
+    return await probeHealth(override) ? override : null;
+  }
+  const runtimeUrl = normalizeUrl(await readRuntimeUrl(CONFIG_DIR));
+  if (runtimeUrl && await probeHealth(runtimeUrl)) {
+    return runtimeUrl;
+  }
+  const manifestUrl = normalizeUrl(await readManifestUrl(CONFIG_DIR));
+  if (manifestUrl && manifestUrl !== runtimeUrl && await probeHealth(manifestUrl)) {
+    return manifestUrl;
+  }
+  const logUrl = normalizeUrl(await readLogUrl(CONFIG_DIR));
+  if (logUrl && logUrl !== runtimeUrl && logUrl !== manifestUrl && await probeHealth(logUrl)) {
+    return logUrl;
+  }
+  if (runtimeUrl !== DEFAULT_URL && manifestUrl !== DEFAULT_URL && logUrl !== DEFAULT_URL && await probeHealth(DEFAULT_URL)) {
+    return DEFAULT_URL;
+  }
+  return null;
 }
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/experimental/tasks/client.js
@@ -16345,7 +16434,7 @@ function logError(msg, err) {
 }
 async function readWrapperVersion() {
   try {
-    const pkgPath = join2(__dirname2, "..", "package.json");
+    const pkgPath = join3(__dirname2, "..", "package.json");
     const raw = await readFile2(pkgPath, "utf8");
     return JSON.parse(raw).version || "0.0.0";
   } catch {
