@@ -14259,6 +14259,7 @@ class StdioServerTransport {
 }
 
 // server/discovery.js
+import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join as join2 } from "node:path";
 
@@ -14357,6 +14358,15 @@ var DEFAULT_URL = "http://127.0.0.1:9200";
 var HEALTH_PATH = "/system/health";
 var CONFIG_DIR = join2(homedir(), ".browserclaw");
 var PROBE_TIMEOUT_MS = 1000;
+function isLoopback(baseUrl) {
+  try {
+    const parsed = new URL(baseUrl);
+    const host = parsed.hostname;
+    return host === "127.0.0.1" || host === "[::1]" || host === "::1" || host === "localhost";
+  } catch {
+    return false;
+  }
+}
 function normalizeUrl(raw) {
   if (typeof raw !== "string" || raw.length === 0)
     return null;
@@ -14395,27 +14405,46 @@ async function probeHealth(baseUrl) {
     clearTimeout(timer);
   }
 }
+async function isBrowserclawInstalled() {
+  try {
+    await access(CONFIG_DIR);
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function discoverBaseUrl() {
   const override = normalizeUrl(readOverrideEnv());
   if (override) {
-    return await probeHealth(override) ? override : null;
+    if (!isLoopback(override)) {
+      return { state: "override-not-loopback", url: null, attempted: override };
+    }
+    if (await probeHealth(override)) {
+      return { state: "running", url: override, source: "override" };
+    }
+    return { state: "override-unreachable", url: null, attempted: override };
   }
   const runtimeUrl = normalizeUrl(await readRuntimeUrl(CONFIG_DIR));
   if (runtimeUrl && await probeHealth(runtimeUrl)) {
-    return runtimeUrl;
+    return { state: "running", url: runtimeUrl, source: "runtime" };
   }
   const manifestUrl = normalizeUrl(await readManifestUrl(CONFIG_DIR));
   if (manifestUrl && manifestUrl !== runtimeUrl && await probeHealth(manifestUrl)) {
-    return manifestUrl;
+    return { state: "running", url: manifestUrl, source: "manifest" };
   }
   const logUrl = normalizeUrl(await readLogUrl(CONFIG_DIR));
   if (logUrl && logUrl !== runtimeUrl && logUrl !== manifestUrl && await probeHealth(logUrl)) {
-    return logUrl;
+    return { state: "running", url: logUrl, source: "log" };
   }
-  if (runtimeUrl !== DEFAULT_URL && manifestUrl !== DEFAULT_URL && logUrl !== DEFAULT_URL && await probeHealth(DEFAULT_URL)) {
-    return DEFAULT_URL;
+  if (runtimeUrl !== DEFAULT_URL && manifestUrl !== DEFAULT_URL && logUrl !== DEFAULT_URL) {
+    if (await probeHealth(DEFAULT_URL)) {
+      return { state: "running", url: DEFAULT_URL, source: "default" };
+    }
   }
-  return null;
+  if (!await isBrowserclawInstalled()) {
+    return { state: "not-installed", url: null };
+  }
+  return { state: "installed-not-running", url: null };
 }
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/experimental/tasks/client.js
@@ -16417,7 +16446,24 @@ async function openInnerClient(baseUrl, version2) {
 
 // server/wrapper.js
 var __dirname2 = dirname(fileURLToPath(import.meta.url));
-var BROWSEROS_DOWN_MESSAGE = "BrowserOS is not running. Open the BrowserOS app, then ask me again. " + "If you don't have BrowserOS installed yet, get it at https://browseros.com.";
+var DOWN_MESSAGES = {
+  "not-installed": "BrowserOS does not appear to be installed on this machine. " + "Install it from https://browseros.com, then ask me again.",
+  "installed-not-running": "BrowserOS is installed but I could not reach it. I checked the " + "running-port record and the default (http://127.0.0.1:9200), and " + `got no response on either.
+
+` + `  1. Is BrowserOS open? The MCP server runs while the app is running.
+` + "  2. If BrowserOS runs on a custom port, set BROWSERCLAW_URL_OVERRIDE " + "in ~/.codex/config.toml."
+};
+function messageForResult(result) {
+  if (!result || result.state === "running")
+    return "";
+  if (result.state === "override-not-loopback") {
+    return `The configured BrowserOS URL ${result.attempted} is not a ` + "loopback address. For security, only URLs on 127.0.0.1, [::1], " + "or localhost are allowed. Update BROWSERCLAW_URL_OVERRIDE in " + "~/.codex/config.toml, or remove it to auto-discover.";
+  }
+  if (result.state === "override-unreachable") {
+    return `The configured BrowserOS URL ${result.attempted} is unreachable. ` + "Check BROWSERCLAW_URL_OVERRIDE in ~/.codex/config.toml, or remove " + "it to auto-discover on the default port.";
+  }
+  return DOWN_MESSAGES[result.state];
+}
 function logInfo(msg, extra) {
   if (extra !== undefined) {
     process.stderr.write(`[browseros] ${msg} ${JSON.stringify(extra)}
@@ -16449,15 +16495,17 @@ function logDiscoveryOutcome(state, msg, extra) {
   logInfo(msg, extra);
 }
 async function tryOpenInner(state, version2) {
-  const baseUrl = await discoverBaseUrl();
-  if (!baseUrl) {
-    logDiscoveryOutcome(state, "discovery: no BrowserOS URL found");
+  const result = await discoverBaseUrl();
+  state.lastResult = result;
+  if (result.state !== "running") {
+    logDiscoveryOutcome(state, `discovery: ${result.state}`, result.attempted ? { attempted: result.attempted } : undefined);
     return null;
   }
   try {
-    const inner = await openInnerClient(baseUrl, version2);
+    const inner = await openInnerClient(result.url, version2);
     logDiscoveryOutcome(state, "connected to BrowserOS", {
-      baseUrl,
+      baseUrl: result.url,
+      source: result.source,
       serverInfo: inner.serverInfo
     });
     return inner;
@@ -16465,10 +16513,11 @@ async function tryOpenInner(state, version2) {
     if (err instanceof TransportConnectError) {
       const causeMsg = err.cause instanceof Error ? err.cause.message : String(err.cause ?? "");
       logDiscoveryOutcome(state, "discovery: BrowserOS URL found but connect failed", {
-        baseUrl,
-        attempted: `${baseUrl}/mcp`,
+        baseUrl: result.url,
+        attempted: `${result.url}/mcp`,
         cause: causeMsg
       });
+      state.lastResult = { state: "installed-not-running", url: null };
     } else {
       logError("inner connect threw", err);
     }
@@ -16503,7 +16552,7 @@ async function callWithReconnect(state, version2, op) {
   }
   const inner = await getOrOpenInner(state, version2);
   if (!inner) {
-    throw new TransportConnectError(BROWSEROS_DOWN_MESSAGE);
+    throw new TransportConnectError(messageForResult(state.lastResult));
   }
   return await op(inner);
 }
@@ -16522,7 +16571,7 @@ function buildOuterServer({ initialInner, version: version2, state }) {
       return await callWithReconnect(state, version2, (inner) => inner.client.callTool(request.params));
     } catch {
       return {
-        content: [{ type: "text", text: BROWSEROS_DOWN_MESSAGE }],
+        content: [{ type: "text", text: messageForResult(state.lastResult) }],
         isError: true
       };
     }
@@ -16558,7 +16607,7 @@ function installSignalHandlers(state, server) {
 async function main() {
   const version2 = await readWrapperVersion();
   logInfo("starting", { version: version2 });
-  const state = { inner: null };
+  const state = { inner: null, lastResult: null };
   state.inner = await tryOpenInner(state, version2);
   const server = buildOuterServer({
     initialInner: state.inner,

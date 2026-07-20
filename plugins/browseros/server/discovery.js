@@ -1,23 +1,48 @@
 /**
- * Resolve a BrowserOS base URL or return null.
+ * Resolve a BrowserOS base URL and report why if we cannot.
  *
- * Priority (first match wins):
- *   1. BROWSERCLAW_URL_OVERRIDE env var (populated from user config).
- *      BROWSEROS_URL_OVERRIDE is still accepted as a legacy alias.
- *   2. runtime URL (`~/.browserclaw/runtime.json`) — written atomically by
- *      claw-server on every successful bind. Primary on-disk source.
- *   3. manifest URL (`~/.browserclaw/mcp-manager/manifest.json`) — populated
- *      once a harness has been linked. Backup source.
- *   4. log URL (last `claw-server listening` line in
- *      `~/.browserclaw/claw-server.log`). Final on-disk fallback.
- *   5. default `http://127.0.0.1:9200`.
+ * Returns a tagged discriminant so the wrapper can render distinct
+ * error messages per failure mode:
  *
- * Each candidate is probe-tested against `<base>/system/health` before it is
- * accepted, so a stale record for a dead port is skipped rather than returned.
+ *   { state: 'running', url,
+ *     source: 'override' | 'runtime' | 'manifest' | 'log' | 'default' }
+ *   { state: 'override-not-loopback', url: null, attempted }
+ *   { state: 'override-unreachable', url: null, attempted }
+ *   { state: 'not-installed', url: null }
+ *   { state: 'installed-not-running', url: null }
+ *
+ * Precedence:
+ *
+ *   1. BROWSERCLAW_URL_OVERRIDE (or the legacy BROWSEROS_URL_OVERRIDE) is set:
+ *        hostname NOT loopback         -> override-not-loopback
+ *        loopback AND probeHealth pass -> running (override)
+ *        loopback but probe fails      -> override-unreachable
+ *
+ *   2. no override:
+ *        a) runtime URL (`~/.browserclaw/runtime.json`) probes healthy
+ *           -> running (runtime). Written atomically by claw-server on
+ *           every successful bind; no harness link required. Primary source.
+ *        b) manifest URL (`~/.browserclaw/mcp-manager/manifest.json`) probes
+ *           healthy -> running (manifest). Backup; requires a harness link.
+ *        c) log URL (last `claw-server listening` line in
+ *           `~/.browserclaw/claw-server.log`) probes healthy -> running (log).
+ *        d) default `http://127.0.0.1:9200` probes healthy -> running (default).
+ *
+ *   3. every probe failed:
+ *        `~/.browserclaw` is missing    -> not-installed
+ *        otherwise                      -> installed-not-running
+ *
+ * Loopback restriction: the user-configurable override is a safeguard for
+ * custom-port setups. Only loopback hostnames (127.0.0.1, [::1], localhost)
+ * are accepted so a misconfigured or hostile override cannot make the wrapper
+ * forward Codex's MCP traffic to a public host. On-disk-discovered URLs
+ * (runtime, manifest, log) come from claw-server itself and are trusted; the
+ * default (127.0.0.1:9200) is loopback by construction.
  *
  * Pure module: no SDK imports, no caching, no shared mutable state.
  */
 
+import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -31,6 +56,28 @@ const DEFAULT_URL = 'http://127.0.0.1:9200'
 const HEALTH_PATH = '/system/health'
 const CONFIG_DIR = join(homedir(), '.browserclaw')
 const PROBE_TIMEOUT_MS = 1000
+
+/**
+ * True when `baseUrl`'s hostname is a loopback address. Accepts the
+ * three forms that resolve locally in practice: the IPv4 literal
+ * `127.0.0.1`, the IPv6 literal `::1` (either as `[::1]` or `::1`
+ * depending on URL parser), and the `localhost` hostname. Returns
+ * false on parse failure so a malformed URL is treated as non-loopback.
+ */
+function isLoopback(baseUrl) {
+  try {
+    const parsed = new URL(baseUrl)
+    const host = parsed.hostname
+    return (
+      host === '127.0.0.1' ||
+      host === '[::1]' ||
+      host === '::1' ||
+      host === 'localhost'
+    )
+  } catch {
+    return false
+  }
+}
 
 /**
  * Strip trailing slashes, validate scheme. Returns the cleaned URL or null.
@@ -83,18 +130,49 @@ async function probeHealth(baseUrl) {
 }
 
 /**
- * @returns {Promise<string | null>} The resolved base URL or null if BrowserOS
- *   does not appear to be reachable.
+ * True when the claw-server's state directory exists on disk. Created on
+ * first launch of the BrowserOS app; left in place after quit and across
+ * most uninstalls.
+ */
+async function isBrowserclawInstalled() {
+  try {
+    await access(CONFIG_DIR)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * @typedef {(
+ *   | { state: 'running'; url: string;
+ *       source: 'override' | 'runtime' | 'manifest' | 'log' | 'default' }
+ *   | { state: 'override-not-loopback'; url: null; attempted: string }
+ *   | { state: 'override-unreachable'; url: null; attempted: string }
+ *   | { state: 'not-installed'; url: null }
+ *   | { state: 'installed-not-running'; url: null }
+ * )} DiscoveryResult
+ *
+ * @returns {Promise<DiscoveryResult>}
  */
 export async function discoverBaseUrl() {
   const override = normalizeUrl(readOverrideEnv())
   if (override) {
-    return (await probeHealth(override)) ? override : null
+    // Restrict the user-configurable override to loopback so a
+    // misconfigured or hostile URL cannot make the wrapper forward
+    // Codex's MCP traffic to a public host.
+    if (!isLoopback(override)) {
+      return { state: 'override-not-loopback', url: null, attempted: override }
+    }
+    if (await probeHealth(override)) {
+      return { state: 'running', url: override, source: 'override' }
+    }
+    return { state: 'override-unreachable', url: null, attempted: override }
   }
 
   const runtimeUrl = normalizeUrl(await readRuntimeUrl(CONFIG_DIR))
   if (runtimeUrl && (await probeHealth(runtimeUrl))) {
-    return runtimeUrl
+    return { state: 'running', url: runtimeUrl, source: 'runtime' }
   }
 
   const manifestUrl = normalizeUrl(await readManifestUrl(CONFIG_DIR))
@@ -103,7 +181,7 @@ export async function discoverBaseUrl() {
     manifestUrl !== runtimeUrl &&
     (await probeHealth(manifestUrl))
   ) {
-    return manifestUrl
+    return { state: 'running', url: manifestUrl, source: 'manifest' }
   }
 
   const logUrl = normalizeUrl(await readLogUrl(CONFIG_DIR))
@@ -113,7 +191,7 @@ export async function discoverBaseUrl() {
     logUrl !== manifestUrl &&
     (await probeHealth(logUrl))
   ) {
-    return logUrl
+    return { state: 'running', url: logUrl, source: 'log' }
   }
 
   // Only probe the default if none of the on-disk sources already pointed
@@ -122,11 +200,15 @@ export async function discoverBaseUrl() {
   if (
     runtimeUrl !== DEFAULT_URL &&
     manifestUrl !== DEFAULT_URL &&
-    logUrl !== DEFAULT_URL &&
-    (await probeHealth(DEFAULT_URL))
+    logUrl !== DEFAULT_URL
   ) {
-    return DEFAULT_URL
+    if (await probeHealth(DEFAULT_URL)) {
+      return { state: 'running', url: DEFAULT_URL, source: 'default' }
+    }
   }
 
-  return null
+  if (!(await isBrowserclawInstalled())) {
+    return { state: 'not-installed', url: null }
+  }
+  return { state: 'installed-not-running', url: null }
 }

@@ -45,7 +45,7 @@ If BrowserOS runs on a non-default host or port, add an override to `~/.codex/co
 BROWSERCLAW_URL_OVERRIDE = "http://127.0.0.1:9300"
 ```
 
-The older `BROWSEROS_URL_OVERRIDE` name is still accepted as a legacy alias.
+The override must be a loopback address (`127.0.0.1`, `[::1]`, or `localhost`); a non-loopback URL is rejected so a misconfigured value cannot forward Codex's traffic to a public host. The older `BROWSEROS_URL_OVERRIDE` name is still accepted as a legacy alias.
 
 Restart the Codex desktop app and the override takes effect on the next plugin spawn. (The Codex desktop app's Settings UI does not surface per-plugin env vars; `config.toml` is the documented path.)
 

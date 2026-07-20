@@ -8,7 +8,7 @@
  * BrowserOS verbatim, so Codex sees BrowserOS's real tool surface.
  *
  * This file is intentionally identical in shape to the wrapper shipped in
- * browseros-claude-desktop. Both extensions are thin stdio wrappers around
+ * browserclaw-claude-desktop. Both extensions are thin stdio wrappers around
  * the same HTTP MCP endpoint; sharing the wrapper code keeps behaviour
  * consistent across the two surfaces.
  *
@@ -35,9 +35,50 @@ import { openInnerClient, TransportConnectError } from './transport.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
-const BROWSEROS_DOWN_MESSAGE =
-  "BrowserOS is not running. Open the BrowserOS app, then ask me again. " +
-  "If you don't have BrowserOS installed yet, get it at https://browseros.com."
+// ---------------------------------------------------------------------------
+// User-facing messages keyed by discovery state. Each message is a single
+// self-contained instruction: what the reader should do next. Empty string
+// for `running` because there is nothing to say on the happy path.
+// ---------------------------------------------------------------------------
+
+const DOWN_MESSAGES = {
+  'not-installed':
+    'BrowserOS does not appear to be installed on this machine. ' +
+    'Install it from https://browseros.com, then ask me again.',
+  'installed-not-running':
+    'BrowserOS is installed but I could not reach it. I checked the ' +
+    'running-port record and the default (http://127.0.0.1:9200), and ' +
+    'got no response on either.\n\n' +
+    '  1. Is BrowserOS open? The MCP server runs while the app is running.\n' +
+    '  2. If BrowserOS runs on a custom port, set BROWSERCLAW_URL_OVERRIDE ' +
+    'in ~/.codex/config.toml.',
+}
+
+/**
+ * Renders the discovery result into the corresponding user-facing message.
+ * `override-unreachable` and `override-not-loopback` interpolate the
+ * offending URL so the reader knows exactly which value in config.toml is
+ * wrong; other states are static.
+ */
+function messageForResult(result) {
+  if (!result || result.state === 'running') return ''
+  if (result.state === 'override-not-loopback') {
+    return (
+      `The configured BrowserOS URL ${result.attempted} is not a ` +
+      'loopback address. For security, only URLs on 127.0.0.1, [::1], ' +
+      'or localhost are allowed. Update BROWSERCLAW_URL_OVERRIDE in ' +
+      '~/.codex/config.toml, or remove it to auto-discover.'
+    )
+  }
+  if (result.state === 'override-unreachable') {
+    return (
+      `The configured BrowserOS URL ${result.attempted} is unreachable. ` +
+      'Check BROWSERCLAW_URL_OVERRIDE in ~/.codex/config.toml, or remove ' +
+      'it to auto-discover on the default port.'
+    )
+  }
+  return DOWN_MESSAGES[result.state]
+}
 
 // ---------------------------------------------------------------------------
 // stderr-only logging. Anything on stdout would corrupt the JSON-RPC framing.
@@ -90,19 +131,29 @@ function logDiscoveryOutcome(state, msg, extra) {
 }
 
 /**
- * Try to discover BrowserOS and open the inner client. Never throws. Returns
- * the handle on success, null on failure (caller decides what to surface).
+ * Try to discover BrowserOS and open the inner client. Never throws.
+ * Returns the handle on success, null on failure (caller decides what to
+ * surface). Stashes the latest discovery result on `state.lastResult` so
+ * the tool-call error handler can pick the right user-facing message.
  */
 async function tryOpenInner(state, version) {
-  const baseUrl = await discoverBaseUrl()
-  if (!baseUrl) {
-    logDiscoveryOutcome(state, 'discovery: no BrowserOS URL found')
+  const result = await discoverBaseUrl()
+  state.lastResult = result
+
+  if (result.state !== 'running') {
+    logDiscoveryOutcome(
+      state,
+      `discovery: ${result.state}`,
+      result.attempted ? { attempted: result.attempted } : undefined,
+    )
     return null
   }
+
   try {
-    const inner = await openInnerClient(baseUrl, version)
+    const inner = await openInnerClient(result.url, version)
     logDiscoveryOutcome(state, 'connected to BrowserOS', {
-      baseUrl,
+      baseUrl: result.url,
+      source: result.source,
       serverInfo: inner.serverInfo,
     })
     return inner
@@ -116,11 +167,16 @@ async function tryOpenInner(state, version) {
         state,
         'discovery: BrowserOS URL found but connect failed',
         {
-          baseUrl,
-          attempted: `${baseUrl}/mcp`,
+          baseUrl: result.url,
+          attempted: `${result.url}/mcp`,
           cause: causeMsg,
         },
       )
+      // Transport rejects fold into the same state the user was already in.
+      // Re-tag as installed-not-running so the tool-call message tells the
+      // reader to check that BrowserOS is open and on the expected port,
+      // instead of leaving the last successful `running` result stashed.
+      state.lastResult = { state: 'installed-not-running', url: null }
     } else {
       logError('inner connect threw', err)
     }
@@ -178,7 +234,7 @@ async function callWithReconnect(state, version, op) {
 
   const inner = await getOrOpenInner(state, version)
   if (!inner) {
-    throw new TransportConnectError(BROWSEROS_DOWN_MESSAGE)
+    throw new TransportConnectError(messageForResult(state.lastResult))
   }
   return await op(inner)
 }
@@ -219,9 +275,9 @@ function buildOuterServer({ initialInner, version, state }) {
     } catch {
       // MCP convention for tool-level failures: return a tool-result with
       // isError true. Throwing would surface as a protocol-level error
-      // which Claude tends to swallow.
+      // which the client tends to swallow.
       return {
-        content: [{ type: 'text', text: BROWSEROS_DOWN_MESSAGE }],
+        content: [{ type: 'text', text: messageForResult(state.lastResult) }],
         isError: true,
       }
     }
@@ -273,7 +329,7 @@ async function main() {
   const version = await readWrapperVersion()
   logInfo('starting', { version })
 
-  const state = { inner: null }
+  const state = { inner: null, lastResult: null }
   state.inner = await tryOpenInner(state, version)
 
   const server = buildOuterServer({
