@@ -2,7 +2,7 @@ name: Release
 
 # Cut a GitHub Release when a version tag is pushed (e.g. v0.2.0). Codex
 # installs this plugin straight from the git repo (`codex plugin marketplace
-# add browseros-ai/browseros-codex-app`), so there is no downloadable archive
+# add browseros-ai/browserclaw-codex-app`), so there is no downloadable archive
 # to build; the Release exists to pin and changelog each version. The job
 # guards against the two mistakes that silently ship a broken version: a tag
 # that disagrees with the manifests, and a committed dist/ that no longer

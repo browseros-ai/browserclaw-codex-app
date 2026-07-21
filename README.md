@@ -24,7 +24,7 @@ OpenAI's curated plugin directory does not accept third-party submissions yet, s
 
 ```bash
 # 1. Register this repo as a plugin marketplace
-codex plugin marketplace add browseros-ai/browseros-codex-app
+codex plugin marketplace add browseros-ai/browserclaw-codex-app
 
 # 2. Install the plugin from it (<plugin>@<marketplace>, both named "browserclaw")
 codex plugin add browserclaw@browserclaw
@@ -35,10 +35,10 @@ Then start a **new Codex thread** so it picks up the plugin's skill and tools.
 To pin a specific published version, add a Git ref:
 
 ```bash
-codex plugin marketplace add browseros-ai/browseros-codex-app --ref v0.2.0
+codex plugin marketplace add browseros-ai/browserclaw-codex-app --ref v0.2.0
 ```
 
-Prefer the UI? In the Codex CLI or desktop app, run `/plugins`, choose **Add Marketplace**, enter `browseros-ai/browseros-codex-app`, then install **BrowserClaw** from the list. Start a new thread afterward.
+Prefer the UI? In the Codex CLI or desktop app, run `/plugins`, choose **Add Marketplace**, enter `browseros-ai/browserclaw-codex-app`, then install **BrowserClaw** from the list. Start a new thread afterward.
 
 ## Verify it works
 
@@ -129,7 +129,7 @@ cat > ~/.agents/plugins/marketplace.json <<'EOF'
   "interface": { "displayName": "BrowserClaw (local)" },
   "plugins": [{
     "name": "browserclaw",
-    "source": { "source": "local", "path": "/absolute/path/to/browseros-codex-app/plugins/browserclaw" },
+    "source": { "source": "local", "path": "/absolute/path/to/browserclaw-codex-app/plugins/browserclaw" },
     "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
     "category": "Developer Tools"
   }]
