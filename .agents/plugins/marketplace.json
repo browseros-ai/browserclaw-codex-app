@@ -1,15 +1,15 @@
 {
-  "name": "browseros",
+  "name": "browserclaw",
   "interface": {
-    "displayName": "BrowserOS",
-    "shortDescription": "Drive a real Chromium browser from Codex via BrowserOS."
+    "displayName": "BrowserClaw",
+    "shortDescription": "Drive a real Chromium browser from Codex via BrowserClaw."
   },
   "plugins": [
     {
-      "name": "browseros",
+      "name": "browserclaw",
       "source": {
         "source": "local",
-        "path": "./plugins/browseros"
+        "path": "./plugins/browserclaw"
       },
       "policy": {
         "installation": "AVAILABLE",

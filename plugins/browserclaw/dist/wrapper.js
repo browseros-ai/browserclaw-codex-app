@@ -6607,7 +6607,7 @@ var require_dist = __commonJS((exports, module) => {
 
 // server/wrapper.js
 import { readFile as readFile2 } from "node:fs/promises";
-import { dirname, join as join2 } from "node:path";
+import { dirname, join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // node_modules/zod/v4/core/core.js
@@ -14259,19 +14259,119 @@ class StdioServerTransport {
 }
 
 // server/discovery.js
-import { readFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { homedir } from "node:os";
+import { join as join2 } from "node:path";
+
+// server/on-disk-discovery.js
+import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
-var SERVER_JSON_PATH = join(homedir(), ".browseros", "server.json");
-var COMMON_PORTS = [9100, 9200, 9300];
+var RUNTIME_REL = "runtime.json";
+var MANIFEST_REL = "mcp-manager/manifest.json";
+var LOG_REL = "claw-server.log";
+var LOG_LISTEN_MSG = "claw-server listening";
+var LOG_TAIL_BYTES = 1024 * 1024;
+async function readRuntimeUrl(configDir) {
+  const path = join(configDir, RUNTIME_REL);
+  let raw;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+  try {
+    const doc2 = JSON.parse(raw);
+    return typeof doc2?.url === "string" ? doc2.url : null;
+  } catch {
+    return null;
+  }
+}
+async function readManifestUrl(configDir) {
+  const path = join(configDir, MANIFEST_REL);
+  let raw;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+  let doc2;
+  try {
+    doc2 = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const entry = doc2?.servers?.BrowserClaw;
+  const spec = entry?.spec;
+  if (!spec || typeof spec.url !== "string")
+    return null;
+  const transport = typeof spec.transport === "string" ? spec.transport : spec.transport?.type;
+  if (transport !== "http" && transport !== "sse")
+    return null;
+  return spec.url;
+}
+async function readLogUrl(configDir) {
+  const path = join(configDir, LOG_REL);
+  let handle;
+  try {
+    handle = await open(path, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const stat = await handle.stat();
+    const size = stat.size;
+    if (size <= 0)
+      return null;
+    const len = Math.min(size, LOG_TAIL_BYTES);
+    const position = size - len;
+    const buf = Buffer.alloc(len);
+    await handle.read(buf, 0, len, position);
+    const text = buf.toString("utf8");
+    const lines = text.split(`
+`);
+    if (position > 0 && lines.length > 0)
+      lines.shift();
+    for (let i = lines.length - 1;i >= 0; i--) {
+      const line = lines[i].trim();
+      if (!line)
+        continue;
+      let obj;
+      try {
+        obj = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (obj && obj.msg === LOG_LISTEN_MSG && typeof obj.url === "string") {
+        return obj.url;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+// server/discovery.js
+var DEFAULT_URL = "http://127.0.0.1:9200";
+var HEALTH_PATH = "/system/health";
+var CONFIG_DIR = join2(homedir(), ".browserclaw");
 var PROBE_TIMEOUT_MS = 1000;
+function isLoopback(baseUrl) {
+  try {
+    const parsed = new URL(baseUrl);
+    const host = parsed.hostname;
+    return host === "127.0.0.1" || host === "[::1]" || host === "::1" || host === "localhost";
+  } catch {
+    return false;
+  }
+}
 function normalizeUrl(raw) {
   if (typeof raw !== "string" || raw.length === 0)
     return null;
   let trimmed = raw.trim().replace(/\/+$/, "");
-  if (/\/mcp$/i.test(trimmed)) {
-    trimmed = trimmed.slice(0, -4);
-  }
+  trimmed = trimmed.replace(/\/(mcp|sse)$/i, "");
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
@@ -14281,23 +14381,17 @@ function normalizeUrl(raw) {
     return null;
   }
 }
-async function fromEnvOverride() {
-  return normalizeUrl(process.env.BROWSEROS_URL_OVERRIDE);
-}
-async function fromServerJson() {
-  try {
-    const raw = await readFile(SERVER_JSON_PATH, "utf8");
-    const parsed = JSON.parse(raw);
-    return normalizeUrl(parsed?.url);
-  } catch {
-    return null;
-  }
+function readOverrideEnv() {
+  const value = process.env.BROWSERCLAW_URL_OVERRIDE;
+  if (typeof value === "string" && value.trim().length > 0)
+    return value;
+  return;
 }
 async function probeHealth(baseUrl) {
   const controller = new AbortController;
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
-    const res = await fetch(`${baseUrl}/health`, {
+    const res = await fetch(`${baseUrl}${HEALTH_PATH}`, {
       method: "GET",
       signal: controller.signal
     });
@@ -14308,15 +14402,46 @@ async function probeHealth(baseUrl) {
     clearTimeout(timer);
   }
 }
-async function fromCommonPorts() {
-  const results = await Promise.all(COMMON_PORTS.map(async (port) => {
-    const candidate = `http://127.0.0.1:${port}`;
-    return await probeHealth(candidate) ? candidate : null;
-  }));
-  return results.find(Boolean) ?? null;
+async function isBrowserclawInstalled() {
+  try {
+    await access(CONFIG_DIR);
+    return true;
+  } catch {
+    return false;
+  }
 }
 async function discoverBaseUrl() {
-  return await fromEnvOverride() || await fromServerJson() || await fromCommonPorts();
+  const override = normalizeUrl(readOverrideEnv());
+  if (override) {
+    if (!isLoopback(override)) {
+      return { state: "override-not-loopback", url: null, attempted: override };
+    }
+    if (await probeHealth(override)) {
+      return { state: "running", url: override, source: "override" };
+    }
+    return { state: "override-unreachable", url: null, attempted: override };
+  }
+  const runtimeUrl = normalizeUrl(await readRuntimeUrl(CONFIG_DIR));
+  if (runtimeUrl && await probeHealth(runtimeUrl)) {
+    return { state: "running", url: runtimeUrl, source: "runtime" };
+  }
+  const manifestUrl = normalizeUrl(await readManifestUrl(CONFIG_DIR));
+  if (manifestUrl && manifestUrl !== runtimeUrl && await probeHealth(manifestUrl)) {
+    return { state: "running", url: manifestUrl, source: "manifest" };
+  }
+  const logUrl = normalizeUrl(await readLogUrl(CONFIG_DIR));
+  if (logUrl && logUrl !== runtimeUrl && logUrl !== manifestUrl && await probeHealth(logUrl)) {
+    return { state: "running", url: logUrl, source: "log" };
+  }
+  if (runtimeUrl !== DEFAULT_URL && manifestUrl !== DEFAULT_URL && logUrl !== DEFAULT_URL) {
+    if (await probeHealth(DEFAULT_URL)) {
+      return { state: "running", url: DEFAULT_URL, source: "default" };
+    }
+  }
+  if (!await isBrowserclawInstalled()) {
+    return { state: "not-installed", url: null };
+  }
+  return { state: "installed-not-running", url: null };
 }
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/experimental/tasks/client.js
@@ -16281,7 +16406,7 @@ class StreamableHTTPClientTransport {
 }
 
 // server/transport.js
-var WRAPPER_NAME = "browseros-codex-wrapper";
+var WRAPPER_NAME = "browserclaw-codex-wrapper";
 
 class TransportConnectError extends Error {
   constructor(userMessage, cause) {
@@ -16302,7 +16427,7 @@ async function openInnerClient(baseUrl, version2) {
     try {
       await transport.close();
     } catch {}
-    throw new TransportConnectError(`could not connect to BrowserOS at ${endpoint.href}`, cause);
+    throw new TransportConnectError(`could not connect to BrowserClaw at ${endpoint.href}`, cause);
   }
   return {
     client,
@@ -16318,24 +16443,41 @@ async function openInnerClient(baseUrl, version2) {
 
 // server/wrapper.js
 var __dirname2 = dirname(fileURLToPath(import.meta.url));
-var BROWSEROS_DOWN_MESSAGE = "BrowserOS is not running. Open the BrowserOS app, then ask me again. " + "If you don't have BrowserOS installed yet, get it at https://browseros.com.";
+var DOWN_MESSAGES = {
+  "not-installed": "BrowserClaw does not appear to be installed on this machine. " + "Install it from https://browseros.com/agents, then ask me again.",
+  "installed-not-running": "BrowserClaw is installed but I could not reach it. I checked the " + "running-port record and the default (http://127.0.0.1:9200), and " + `got no response on either.
+
+` + `  1. Is BrowserClaw open? The MCP server runs while the app is running.
+` + "  2. If BrowserClaw runs on a custom port, set BROWSERCLAW_URL_OVERRIDE " + "in ~/.codex/config.toml."
+};
+function messageForResult(result) {
+  if (!result || result.state === "running")
+    return "";
+  if (result.state === "override-not-loopback") {
+    return `The configured BrowserClaw URL ${result.attempted} is not a ` + "loopback address. For security, only URLs on 127.0.0.1, [::1], " + "or localhost are allowed. Update BROWSERCLAW_URL_OVERRIDE in " + "~/.codex/config.toml, or remove it to auto-discover.";
+  }
+  if (result.state === "override-unreachable") {
+    return `The configured BrowserClaw URL ${result.attempted} is unreachable. ` + "Check BROWSERCLAW_URL_OVERRIDE in ~/.codex/config.toml, or remove " + "it to auto-discover on the default port.";
+  }
+  return DOWN_MESSAGES[result.state];
+}
 function logInfo(msg, extra) {
   if (extra !== undefined) {
-    process.stderr.write(`[browseros] ${msg} ${JSON.stringify(extra)}
+    process.stderr.write(`[browserclaw] ${msg} ${JSON.stringify(extra)}
 `);
   } else {
-    process.stderr.write(`[browseros] ${msg}
+    process.stderr.write(`[browserclaw] ${msg}
 `);
   }
 }
 function logError(msg, err) {
   const detail = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`[browseros] error: ${msg}: ${detail}
+  process.stderr.write(`[browserclaw] error: ${msg}: ${detail}
 `);
 }
 async function readWrapperVersion() {
   try {
-    const pkgPath = join2(__dirname2, "..", "package.json");
+    const pkgPath = join3(__dirname2, "..", "package.json");
     const raw = await readFile2(pkgPath, "utf8");
     return JSON.parse(raw).version || "0.0.0";
   } catch {
@@ -16350,26 +16492,29 @@ function logDiscoveryOutcome(state, msg, extra) {
   logInfo(msg, extra);
 }
 async function tryOpenInner(state, version2) {
-  const baseUrl = await discoverBaseUrl();
-  if (!baseUrl) {
-    logDiscoveryOutcome(state, "discovery: no BrowserOS URL found");
+  const result = await discoverBaseUrl();
+  state.lastResult = result;
+  if (result.state !== "running") {
+    logDiscoveryOutcome(state, `discovery: ${result.state}`, result.attempted ? { attempted: result.attempted } : undefined);
     return null;
   }
   try {
-    const inner = await openInnerClient(baseUrl, version2);
-    logDiscoveryOutcome(state, "connected to BrowserOS", {
-      baseUrl,
+    const inner = await openInnerClient(result.url, version2);
+    logDiscoveryOutcome(state, "connected to BrowserClaw", {
+      baseUrl: result.url,
+      source: result.source,
       serverInfo: inner.serverInfo
     });
     return inner;
   } catch (err) {
     if (err instanceof TransportConnectError) {
       const causeMsg = err.cause instanceof Error ? err.cause.message : String(err.cause ?? "");
-      logDiscoveryOutcome(state, "discovery: BrowserOS URL found but connect failed", {
-        baseUrl,
-        attempted: `${baseUrl}/mcp`,
+      logDiscoveryOutcome(state, "discovery: BrowserClaw URL found but connect failed", {
+        baseUrl: result.url,
+        attempted: `${result.url}/mcp`,
         cause: causeMsg
       });
+      state.lastResult = { state: "installed-not-running", url: null };
     } else {
       logError("inner connect threw", err);
     }
@@ -16404,13 +16549,13 @@ async function callWithReconnect(state, version2, op) {
   }
   const inner = await getOrOpenInner(state, version2);
   if (!inner) {
-    throw new TransportConnectError(BROWSEROS_DOWN_MESSAGE);
+    throw new TransportConnectError(messageForResult(state.lastResult));
   }
   return await op(inner);
 }
 function buildOuterServer({ initialInner, version: version2, state }) {
   const capabilities = initialInner?.capabilities ?? { tools: {} };
-  const server = new Server({ name: "browseros-codex", version: version2 }, { capabilities });
+  const server = new Server({ name: "browserclaw-codex", version: version2 }, { capabilities });
   server.setRequestHandler(ListToolsRequestSchema, async (request) => {
     try {
       return await callWithReconnect(state, version2, (inner) => inner.client.listTools(request.params));
@@ -16423,7 +16568,7 @@ function buildOuterServer({ initialInner, version: version2, state }) {
       return await callWithReconnect(state, version2, (inner) => inner.client.callTool(request.params));
     } catch {
       return {
-        content: [{ type: "text", text: BROWSEROS_DOWN_MESSAGE }],
+        content: [{ type: "text", text: messageForResult(state.lastResult) }],
         isError: true
       };
     }
@@ -16459,7 +16604,7 @@ function installSignalHandlers(state, server) {
 async function main() {
   const version2 = await readWrapperVersion();
   logInfo("starting", { version: version2 });
-  const state = { inner: null };
+  const state = { inner: null, lastResult: null };
   state.inner = await tryOpenInner(state, version2);
   const server = buildOuterServer({
     initialInner: state.inner,
