@@ -1,6 +1,6 @@
 {
   "name": "browserclaw",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Drive a real Chromium browser from Codex via BrowserClaw.",
   "author": {
     "name": "BrowserOS",
@@ -19,6 +19,11 @@
     "developerName": "BrowserOS",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "Open a site in BrowserClaw and summarize it",
+      "Log in and pull data from a page",
+      "Fill and submit a form in the browser"
+    ],
     "websiteURL": "https://browseros.com",
     "brandColor": "#0EA5E9",
     "logo": "./assets/logo.png",
