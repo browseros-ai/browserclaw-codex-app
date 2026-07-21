@@ -1,6 +1,6 @@
 {
   "name": "browserclaw",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Drive a real Chromium browser from Codex via BrowserClaw.",
   "author": {
     "name": "BrowserOS",

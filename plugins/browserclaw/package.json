@@ -1,6 +1,6 @@
 {
   "name": "browserclaw-codex",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "BrowserClaw plugin for OpenAI Codex. Forwards Codex tool calls to a locally running BrowserClaw browser over MCP.",
   "license": "MIT",
