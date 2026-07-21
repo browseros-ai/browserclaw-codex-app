@@ -1,6 +1,8 @@
 {
-  "browserclaw": {
-    "command": "node",
-    "args": ["./dist/wrapper.js"]
+  "mcpServers": {
+    "browserclaw": {
+      "command": "node",
+      "args": ["./dist/wrapper.js"]
+    }
   }
 }
