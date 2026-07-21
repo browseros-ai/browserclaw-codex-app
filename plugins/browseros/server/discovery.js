@@ -1,5 +1,5 @@
 /**
- * Resolve a BrowserOS base URL and report why if we cannot.
+ * Resolve a BrowserClaw base URL and report why if we cannot.
  *
  * Returns a tagged discriminant so the wrapper can render distinct
  * error messages per failure mode:
@@ -131,7 +131,7 @@ async function probeHealth(baseUrl) {
 
 /**
  * True when the claw-server's state directory exists on disk. Created on
- * first launch of the BrowserOS app; left in place after quit and across
+ * first launch of the BrowserClaw app; left in place after quit and across
  * most uninstalls.
  */
 async function isBrowserclawInstalled() {

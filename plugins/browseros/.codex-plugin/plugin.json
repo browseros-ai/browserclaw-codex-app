@@ -1,7 +1,7 @@
 {
   "name": "browseros",
   "version": "0.2.0",
-  "description": "Drive a real Chromium browser from Codex via BrowserOS.",
+  "description": "Drive a real Chromium browser from Codex via BrowserClaw.",
   "author": {
     "name": "BrowserOS",
     "url": "https://browseros.com"
@@ -13,9 +13,9 @@
   "mcpServers": "./.mcp.json",
   "skills": "./skills/",
   "interface": {
-    "displayName": "BrowserOS",
-    "shortDescription": "Browser automation through BrowserOS.",
-    "longDescription": "After installing BrowserOS, this plugin lets Codex reach the BrowserOS browser surface for any browsing, navigation, scraping, or screenshot task. Tool calls are forwarded to the locally running BrowserOS app via MCP.",
+    "displayName": "BrowserClaw",
+    "shortDescription": "Browser automation through BrowserClaw.",
+    "longDescription": "After installing BrowserClaw (BrowserOS's Chromium browser for agents), this plugin lets Codex reach its browser surface for any browsing, navigation, scraping, or screenshot task. Tool calls are forwarded to the locally running BrowserClaw app via MCP.",
     "developerName": "BrowserOS",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write"],

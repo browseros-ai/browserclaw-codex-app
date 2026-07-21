@@ -4,45 +4,46 @@ This document walks a reviewer end-to-end from a clean machine to a working test
 
 ## What the plugin is
 
-A small stdio MCP server that the Codex desktop app spawns as a subprocess. It has no tools of its own. It discovers a running BrowserOS instance on the same machine and forwards Codex's tool calls to BrowserOS's local MCP endpoint. Every tool Codex sees in `tools/list` comes from BrowserOS.
+A small stdio MCP server that the Codex desktop app spawns as a subprocess. It has no tools of its own. It discovers a running BrowserClaw instance on the same machine and forwards Codex's tool calls to BrowserClaw's local MCP endpoint. Every tool Codex sees in `tools/list` comes from BrowserClaw.
 
 The only shipped runtime file is `plugins/browseros/dist/wrapper.js`, a single Bun-produced bundle of `plugins/browseros/server/*.js`. CI (`.github/workflows/build-check.yml`) fails any PR where the committed bundle drifts from source, so the bundle always corresponds to the reviewable source.
 
 ## What you need
 
 1. **Codex desktop app**: from https://developers.openai.com/codex/app.
-2. **BrowserOS**: from https://browseros.com. Open it once after installing so it initialises its local state.
+2. **BrowserClaw**: from https://browseros.com/agents (a Chromium-based browser). Open it once after installing so it initialises its local state.
 3. **Node.js 18 or newer** on PATH. Codex does not bundle a Node runtime; the wrapper needs your system Node. Check with `node --version`.
 
-No accounts, no API keys, no credentials needed. BrowserOS runs entirely on the reviewer's machine and uses whatever browser sessions the reviewer already has.
+No accounts, no API keys, no credentials needed. BrowserClaw runs entirely on the reviewer's machine and uses whatever browser sessions the reviewer already has.
 
 ## Install
 
-Installation is a one-time terminal command; after that the plugin is managed inside the Codex desktop app's **Plugins** panel.
+Register this repo as a plugin marketplace, then install the plugin from it:
 
 ```bash
 codex plugin marketplace add browseros-ai/browseros-codex-app
+codex plugin add browseros@browseros
 ```
 
-Restart the Codex desktop app. Open **Plugins**, find **BrowserOS**, and select **Install**.
+Start a new Codex thread so it picks up the plugin's skill and tools. (The plugin also appears as **BrowserClaw** in the `/plugins` menu, where it can be installed from the UI instead.)
 
 ## Verify
 
-With BrowserOS open in the background, in a new Codex conversation ask:
+With BrowserClaw open in the background, in a new Codex conversation ask:
 
 > Open browseros.com in a new tab and tell me the page title.
 
 Expected behaviour:
-- Codex calls BrowserOS's `navigate` tool (surfaced as `mcp__browseros__navigate`) to open a new page.
-- BrowserOS opens a real Chromium tab.
+- Codex calls BrowserClaw's `navigate` tool (surfaced as `mcp__browseros__navigate`) to open a new page.
+- BrowserClaw opens a real Chromium tab.
 - Codex calls `read` or `take_snapshot`.
 - Codex answers with the page title.
 
-If Codex answers "BrowserOS is not running", confirm the BrowserOS app is open. The plugin only works while BrowserOS is running.
+If Codex answers "BrowserClaw is not running", confirm the BrowserClaw app is open. The plugin only works while BrowserClaw is running.
 
 ## Tool surface
 
-The plugin adds no tools of its own; it forwards BrowserOS's `tools/list` verbatim. The exact set reflects the running BrowserOS version. A current install exposes the browser-automation surface below:
+The plugin adds no tools of its own; it forwards BrowserClaw's `tools/list` verbatim. The exact set reflects the running BrowserClaw version. A current install exposes the browser-automation surface below:
 
 | Tool | Purpose | Hint |
 |---|---|---|
@@ -63,7 +64,7 @@ The plugin adds no tools of its own; it forwards BrowserOS's `tools/list` verbat
 | `wait` | Pause for time / text appearance / selector match | read-only |
 | `run` | Execute a server-side script against the browser SDK | destructive |
 
-The wrapper forwards BrowserOS's tool definitions verbatim; it does not add, validate, or override tools or their annotations.
+The wrapper forwards BrowserClaw's tool definitions verbatim; it does not add, validate, or override tools or their annotations.
 
 ## Debugging
 
@@ -72,16 +73,16 @@ The wrapper logs to stderr, prefixing every line with `[browseros]`. Codex captu
 A successful connection logs a line like:
 
 ```
-[browseros] connected to BrowserOS {"baseUrl":"http://127.0.0.1:9200","source":"runtime","serverInfo":{...}}
+[browseros] connected to BrowserClaw {"baseUrl":"http://127.0.0.1:9200","source":"runtime","serverInfo":{...}}
 ```
 
-The `source` field indicates how the plugin discovered BrowserOS's URL: `override` (an explicitly configured `BROWSERCLAW_URL_OVERRIDE` in `~/.codex/config.toml`; loopback only), `runtime` (preferred automatic discovery via `~/.browserclaw/runtime.json`), `manifest`, `log`, or `default`.
+The `source` field indicates how the plugin discovered BrowserClaw's URL: `override` (an explicitly configured `BROWSERCLAW_URL_OVERRIDE` in `~/.codex/config.toml`; loopback only), `runtime` (preferred automatic discovery via `~/.browserclaw/runtime.json`), `manifest`, `log`, or `default`.
 
-When BrowserOS is unreachable the wrapper logs the discovery state instead (`discovery: not-installed`, `discovery: installed-not-running`, `discovery: override-unreachable`, or `discovery: override-not-loopback`), and returns the matching guidance to the user on the next tool call.
+When BrowserClaw is unreachable the wrapper logs the discovery state instead (`discovery: not-installed`, `discovery: installed-not-running`, `discovery: override-unreachable`, or `discovery: override-not-loopback`), and returns the matching guidance to the user on the next tool call.
 
 ## Configuration
 
-Most users configure nothing. If BrowserOS runs on a custom loopback port, add an override to `~/.codex/config.toml`:
+Most users configure nothing. If BrowserClaw runs on a custom loopback port, add an override to `~/.codex/config.toml`:
 
 ```toml
 [plugins."browseros@browseros".mcp_servers.browseros.env]
@@ -92,4 +93,4 @@ The override is restricted to loopback hostnames (`127.0.0.1`, `[::1]`, `localho
 
 ## Uninstall
 
-Codex desktop app → **Plugins** → **BrowserOS** → **Uninstall**. BrowserOS itself is unaffected.
+Codex desktop app → **Plugins** → **BrowserClaw** → **Uninstall**. BrowserClaw itself is unaffected.

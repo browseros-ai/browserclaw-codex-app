@@ -16430,7 +16430,7 @@ async function openInnerClient(baseUrl, version2) {
     try {
       await transport.close();
     } catch {}
-    throw new TransportConnectError(`could not connect to BrowserOS at ${endpoint.href}`, cause);
+    throw new TransportConnectError(`could not connect to BrowserClaw at ${endpoint.href}`, cause);
   }
   return {
     client,
@@ -16447,20 +16447,20 @@ async function openInnerClient(baseUrl, version2) {
 // server/wrapper.js
 var __dirname2 = dirname(fileURLToPath(import.meta.url));
 var DOWN_MESSAGES = {
-  "not-installed": "BrowserOS does not appear to be installed on this machine. " + "Install it from https://browseros.com, then ask me again.",
-  "installed-not-running": "BrowserOS is installed but I could not reach it. I checked the " + "running-port record and the default (http://127.0.0.1:9200), and " + `got no response on either.
+  "not-installed": "BrowserClaw does not appear to be installed on this machine. " + "Install it from https://browseros.com/agents, then ask me again.",
+  "installed-not-running": "BrowserClaw is installed but I could not reach it. I checked the " + "running-port record and the default (http://127.0.0.1:9200), and " + `got no response on either.
 
-` + `  1. Is BrowserOS open? The MCP server runs while the app is running.
-` + "  2. If BrowserOS runs on a custom port, set BROWSERCLAW_URL_OVERRIDE " + "in ~/.codex/config.toml."
+` + `  1. Is BrowserClaw open? The MCP server runs while the app is running.
+` + "  2. If BrowserClaw runs on a custom port, set BROWSERCLAW_URL_OVERRIDE " + "in ~/.codex/config.toml."
 };
 function messageForResult(result) {
   if (!result || result.state === "running")
     return "";
   if (result.state === "override-not-loopback") {
-    return `The configured BrowserOS URL ${result.attempted} is not a ` + "loopback address. For security, only URLs on 127.0.0.1, [::1], " + "or localhost are allowed. Update BROWSERCLAW_URL_OVERRIDE in " + "~/.codex/config.toml, or remove it to auto-discover.";
+    return `The configured BrowserClaw URL ${result.attempted} is not a ` + "loopback address. For security, only URLs on 127.0.0.1, [::1], " + "or localhost are allowed. Update BROWSERCLAW_URL_OVERRIDE in " + "~/.codex/config.toml, or remove it to auto-discover.";
   }
   if (result.state === "override-unreachable") {
-    return `The configured BrowserOS URL ${result.attempted} is unreachable. ` + "Check BROWSERCLAW_URL_OVERRIDE in ~/.codex/config.toml, or remove " + "it to auto-discover on the default port.";
+    return `The configured BrowserClaw URL ${result.attempted} is unreachable. ` + "Check BROWSERCLAW_URL_OVERRIDE in ~/.codex/config.toml, or remove " + "it to auto-discover on the default port.";
   }
   return DOWN_MESSAGES[result.state];
 }
@@ -16503,7 +16503,7 @@ async function tryOpenInner(state, version2) {
   }
   try {
     const inner = await openInnerClient(result.url, version2);
-    logDiscoveryOutcome(state, "connected to BrowserOS", {
+    logDiscoveryOutcome(state, "connected to BrowserClaw", {
       baseUrl: result.url,
       source: result.source,
       serverInfo: inner.serverInfo
@@ -16512,7 +16512,7 @@ async function tryOpenInner(state, version2) {
   } catch (err) {
     if (err instanceof TransportConnectError) {
       const causeMsg = err.cause instanceof Error ? err.cause.message : String(err.cause ?? "");
-      logDiscoveryOutcome(state, "discovery: BrowserOS URL found but connect failed", {
+      logDiscoveryOutcome(state, "discovery: BrowserClaw URL found but connect failed", {
         baseUrl: result.url,
         attempted: `${result.url}/mcp`,
         cause: causeMsg

@@ -2,7 +2,7 @@
   "name": "browseros-codex",
   "version": "0.2.0",
   "private": true,
-  "description": "BrowserOS plugin for OpenAI Codex. Forwards Codex tool calls to a locally running BrowserOS app over MCP.",
+  "description": "BrowserClaw plugin for OpenAI Codex. Forwards Codex tool calls to a locally running BrowserClaw browser over MCP.",
   "license": "MIT",
   "author": "BrowserOS",
   "homepage": "https://browseros.com",

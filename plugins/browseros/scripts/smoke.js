@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * Smoke harness for the BrowserOS Codex wrapper.
+ * Smoke harness for the BrowserClaw Codex wrapper.
  *
  * Spawns the SAME artifact Codex spawns in production: the bundled
  * `dist/wrapper.js`. Run `bun run build` first if you have edited
  * `server/*.js`.
  *
  * Dev-machine only. Not wired into CI, because CI does not have a running
- * BrowserOS instance.
+ * BrowserClaw instance.
  *
  * Run with:
- *   bun run build && node scripts/smoke.js          # auto-discovers BrowserOS
+ *   bun run build && node scripts/smoke.js          # auto-discovers BrowserClaw
  *   BROWSERCLAW_URL_OVERRIDE=... node scripts/smoke.js
  *
- * What it does (sad first so contributors without BrowserOS still verify
+ * What it does (sad first so contributors without BrowserClaw still verify
  * the disconnect-error wiring before the happy path can fail):
  *   1. Sad path: spawn the wrapper with BROWSERCLAW_URL_OVERRIDE pointed at
  *      port 1 (intentionally dead). Asserts:
@@ -138,7 +138,7 @@ async function initialize(rpc) {
 // ---------------------------------------------------------------------------
 
 async function happyPath() {
-  console.log('[smoke] happy path: spawn wrapper, expect BrowserOS reachable')
+  console.log('[smoke] happy path: spawn wrapper, expect BrowserClaw reachable')
   const rpc = new JsonRpcChild()
   try {
     const init = await initialize(rpc)
@@ -149,7 +149,7 @@ async function happyPath() {
     assert(Array.isArray(list?.tools), 'tools/list did not return tools[]')
     assert(
       list.tools.length > 0,
-      `tools/list returned empty; BrowserOS running? got: ${JSON.stringify(list)}`,
+      `tools/list returned empty; BrowserClaw running? got: ${JSON.stringify(list)}`,
     )
     console.log(`[smoke] happy path: got ${list.tools.length} tools`)
 
@@ -158,7 +158,7 @@ async function happyPath() {
       arguments: { url: 'https://browseros.com' },
     })
     // The wrapper's job is to faithfully forward. Whether the specific tool
-    // call succeeds depends on BrowserOS's schema, which is out of scope for
+    // call succeeds depends on BrowserClaw's schema, which is out of scope for
     // this smoke test. Assert only that the response is a well-formed
     // tool-result envelope.
     assert(
@@ -185,7 +185,7 @@ async function sadPath() {
     assert(Array.isArray(list?.tools), 'tools/list did not return tools[]')
     assert(
       list.tools.length === 0,
-      `tools/list should be empty when BrowserOS is unreachable; got: ${JSON.stringify(list)}`,
+      `tools/list should be empty when BrowserClaw is unreachable; got: ${JSON.stringify(list)}`,
     )
     console.log('[smoke] sad path: tools/list returned empty')
 
@@ -240,7 +240,7 @@ async function nonLoopbackPath() {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  // sad + non-loopback first: independent of whether BrowserOS is installed.
+  // sad + non-loopback first: independent of whether BrowserClaw is installed.
   await sadPath()
   await nonLoopbackPath()
   await happyPath()

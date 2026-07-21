@@ -1,8 +1,8 @@
 {
   "name": "browseros",
   "interface": {
-    "displayName": "BrowserOS",
-    "shortDescription": "Drive a real Chromium browser from Codex via BrowserOS."
+    "displayName": "BrowserClaw",
+    "shortDescription": "Drive a real Chromium browser from Codex via BrowserClaw."
   },
   "plugins": [
     {

@@ -1,44 +1,58 @@
-# BrowserOS for the Codex Desktop App
+# BrowserClaw for Codex
 
-Drive a real Chromium browser from the Codex desktop app. After installing BrowserOS and this plugin, Codex reaches for BrowserOS whenever it needs to browse, search a real site, click through a flow, scrape a page, or capture visual evidence.
+Give Codex a real browser. After installing BrowserClaw and this plugin, Codex reaches for BrowserClaw whenever it needs to open a site, log in, click through a flow, scrape a page, or capture visual evidence.
+
+BrowserClaw is BrowserOS's Chromium-based browser for agents. This plugin is the bridge that lets the Codex desktop app drive it.
 
 ## How it works
 
-This plugin is a thin discovery wrapper. The real browser surface lives in the [BrowserOS](https://browseros.com) desktop app, which embeds an MCP server. The wrapper auto-detects the running BrowserOS instance on your machine and forwards Codex's tool calls to it over stdio.
+BrowserClaw runs on your machine and exposes a local MCP endpoint (by default `http://127.0.0.1:9200/mcp`). This plugin is a thin stdio-to-HTTP proxy: the Codex desktop app spawns it as a stdio MCP server, it auto-detects the running BrowserClaw instance, and it forwards every tool call to BrowserClaw's `/mcp` endpoint. It has no tools of its own; everything Codex sees comes from BrowserClaw.
 
 ```
-Codex desktop app  <->  wrapper (stdio MCP)  <->  BrowserOS app (HTTP MCP)
+Codex desktop app  <->  wrapper (stdio MCP)  <->  BrowserClaw (HTTP MCP)
 ```
 
 ## Prerequisites
 
-1. **BrowserOS** from https://browseros.com.
+1. **BrowserClaw** from https://browseros.com/agents (a Chromium-based browser). Open it once after installing so it initialises its local state.
 2. **Codex desktop app** from https://developers.openai.com/codex/app.
 3. **Node.js 18 or newer** on PATH. Codex does not bundle a Node runtime; the wrapper needs your system Node. Check with `node --version`.
 
-## Install
+## Install the plugin
 
-OpenAI's curated plugin directory inside the Codex app does not accept third-party submissions yet, so installation is a one-time terminal command. After that everything is managed inside the desktop app's **Plugins** panel.
+OpenAI's curated plugin directory does not accept third-party submissions yet, so you install this plugin by pointing Codex at this repo as a marketplace. Two one-time steps:
 
 ```bash
+# 1. Register this repo as a plugin marketplace
 codex plugin marketplace add browseros-ai/browseros-codex-app
+
+# 2. Install the plugin from it (<plugin>@<marketplace>, both named "browseros")
+codex plugin add browseros@browseros
 ```
 
-Restart the Codex desktop app. Open **Plugins** from the workspace dropdown. BrowserOS appears under **Created by you** (or **Shared with you** if a workspace member added it for you). Click it and select **Install**.
+Then start a **new Codex thread** so it picks up the plugin's skill and tools.
+
+To pin a specific published version, add a Git ref:
+
+```bash
+codex plugin marketplace add browseros-ai/browseros-codex-app --ref v0.2.0
+```
+
+Prefer the UI? In the Codex CLI or desktop app, run `/plugins`, choose **Add Marketplace**, enter `browseros-ai/browseros-codex-app`, then install **BrowserClaw** from the list. Start a new thread afterward.
 
 ## Verify it works
 
-Open BrowserOS, then in the Codex desktop app start a new chat and ask:
+Open BrowserClaw, then in the Codex desktop app start a new chat and ask:
 
 > Open browseros.com in a new tab and tell me the page title.
 
-Codex should call BrowserOS's `navigate` and `read` tools (surfaced as `mcp__browseros__navigate` and `mcp__browseros__read`) and answer.
+Codex should call BrowserClaw's `navigate` and `read` tools (surfaced as `mcp__browseros__navigate` and `mcp__browseros__read`) and answer.
 
 ## Configuration
 
-Most users do not need to configure anything. The wrapper reads `~/.browserclaw/runtime.json` to discover the live BrowserOS MCP URL, and falls back to common ports.
+Most users do not need to configure anything. The wrapper discovers the live BrowserClaw MCP URL from `~/.browserclaw/runtime.json` (with the manifest and server log as fallbacks), then the default port.
 
-If BrowserOS runs on a non-default host or port, add an override to `~/.codex/config.toml`:
+If BrowserClaw runs on a non-default port, add a loopback override to `~/.codex/config.toml`:
 
 ```toml
 [plugins."browseros@browseros".mcp_servers.browseros.env]
@@ -51,25 +65,26 @@ Restart the Codex desktop app and the override takes effect on the next plugin s
 
 ## Update
 
-Pull the latest published version with one terminal command, then restart the Codex desktop app.
+Refresh the marketplace snapshot, reinstall, and start a new thread:
 
 ```bash
 codex plugin marketplace upgrade browseros
+codex plugin add browseros@browseros
 ```
 
 ## Troubleshooting
 
-**Codex says "BrowserOS is not running".**
+**Codex says "BrowserClaw is not running".**
 
-Open the BrowserOS desktop app. The MCP server starts with the app. If you closed BrowserOS, reopen it and ask Codex again.
+Open the BrowserClaw app. The MCP server starts with the app. If you closed BrowserClaw, reopen it and ask Codex again.
 
-**Plugin installed but Codex is not using BrowserOS for browsing tasks.**
+**Plugin installed but Codex is not using BrowserClaw for browsing tasks.**
 
-Tell Codex explicitly: "Use BrowserOS to do X." The bundled skill nudges this routing, but explicit prompting is the most reliable way to verify the wiring.
+Tell Codex explicitly: "Use BrowserClaw to do X." The bundled skill nudges this routing, but explicit prompting is the most reliable way to verify the wiring.
 
 **Empty tool list.**
 
-Confirm BrowserOS is installed and has been launched at least once (`ls ~/.browserclaw/runtime.json` should succeed). Restart the Codex desktop app after installing the plugin.
+Confirm BrowserClaw is installed and has been launched at least once (`ls ~/.browserclaw/runtime.json` should succeed). Restart the Codex desktop app after installing the plugin.
 
 ## Local development
 
@@ -88,7 +103,7 @@ bun run build
 
 ### Tests
 
-Unit tests cover the discovery logic (loopback guard, env-var precedence, and the on-disk source readers). They import the pure discovery modules directly, so no build or running BrowserOS is needed:
+Unit tests cover the discovery logic (loopback guard, env-var precedence, and the on-disk source readers). They import the pure discovery modules directly, so no build or running BrowserClaw is needed:
 
 ```bash
 npm test
@@ -98,7 +113,7 @@ CI (.github/workflows/test.yml) runs them on every PR that touches `server/` or 
 
 ### Smoke test
 
-The smoke harness spawns the bundled wrapper and drives it over stdio, asserting the disconnect, loopback-rejection, and (if BrowserOS is running) happy paths. It needs a fresh build and, for the happy path, a running BrowserOS:
+The smoke harness spawns the bundled wrapper and drives it over stdio, asserting the disconnect, loopback-rejection, and (if BrowserClaw is running) happy paths. It needs a fresh build and, for the happy path, a running BrowserClaw:
 
 ```bash
 bun run build && npm run smoke
@@ -111,7 +126,7 @@ mkdir -p ~/.agents/plugins
 cat > ~/.agents/plugins/marketplace.json <<'EOF'
 {
   "name": "browseros-local",
-  "interface": { "displayName": "BrowserOS (local)" },
+  "interface": { "displayName": "BrowserClaw (local)" },
   "plugins": [{
     "name": "browseros",
     "source": { "source": "local", "path": "/absolute/path/to/browseros-codex-app/plugins/browseros" },
@@ -122,7 +137,7 @@ cat > ~/.agents/plugins/marketplace.json <<'EOF'
 EOF
 ```
 
-Restart the Codex desktop app. BrowserOS shows up under your local marketplace; install from there.
+Restart the Codex desktop app. BrowserClaw shows up under your local marketplace; install from there.
 
 ## Repo layout
 
@@ -131,27 +146,33 @@ Restart the Codex desktop app. BrowserOS shows up under your local marketplace; 
 ├── .agents/plugins/
 │   └── marketplace.json          # makes this repo install-able as a Codex marketplace
 ├── README.md
+├── REVIEWER.md                   # clean-machine-to-working-test walkthrough for reviewers
 ├── LICENSE
 ├── .github/workflows/
-│   └── build-check.yml           # fails PRs whose dist/ is out of date
+│   ├── build-check.yml           # fails PRs whose dist/ is out of date
+│   ├── test.yml                  # runs the discovery unit tests
+│   └── release.yml               # cuts a GitHub Release on a version tag
 └── plugins/
     └── browseros/
         ├── .codex-plugin/
         │   └── plugin.json       # Codex plugin manifest
         ├── .mcp.json             # stdio MCP server entry: node ./dist/wrapper.js
         ├── skills/
-        │   └── browseros/        # SKILL.md (added in a follow-up)
-        ├── server/               # source files: wrapper.js, discovery.js, transport.js
+        │   └── browseros/        # SKILL.md: teaches Codex to reach for BrowserClaw
+        ├── server/               # source: wrapper.js, discovery.js, on-disk-discovery.js, transport.js
+        ├── test/                 # unit tests for discovery + on-disk-discovery
+        ├── scripts/
+        │   └── smoke.js          # dev-machine stdio E2E harness
         ├── dist/
         │   └── wrapper.js        # committed bundle; what Codex actually spawns
-        ├── assets/               # icons, screenshots (added in a follow-up)
+        ├── assets/               # icon + logo
         ├── package.json
         └── bun.lock
 ```
 
 ## Status
 
-Pre-release. The repo is currently private during bring-up. Public release will track the first tagged version. Submission to OpenAI's official Codex plugin directory will follow once self-serve publishing opens up.
+Pre-release. Public release will track the first tagged version. Submission to OpenAI's official Codex plugin directory will follow once self-serve publishing opens up.
 
 ## License
 

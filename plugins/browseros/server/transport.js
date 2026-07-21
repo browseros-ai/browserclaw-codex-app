@@ -1,5 +1,5 @@
 /**
- * Owns the lifecycle of one HTTP-side MCP Client connected to the BrowserOS
+ * Owns the lifecycle of one HTTP-side MCP Client connected to the BrowserClaw
  * desktop app's stateless `/mcp` endpoint via Streamable HTTP.
  *
  * The Node SDK API used here:
@@ -34,7 +34,7 @@ export class TransportConnectError extends Error {
  *
  * Throws TransportConnectError if the connection cannot be established or the
  * initialize handshake fails. Callers are responsible for translating the
- * thrown error into the user-facing "BrowserOS not running" message.
+ * thrown error into the user-facing "BrowserClaw not running" message.
  *
  * @param {string} baseUrl  Discovered base, e.g. http://127.0.0.1:9100
  * @param {string} version  The wrapper's own version, from package.json
@@ -62,7 +62,7 @@ export async function openInnerClient(baseUrl, version) {
       await transport.close()
     } catch {}
     throw new TransportConnectError(
-      `could not connect to BrowserOS at ${endpoint.href}`,
+      `could not connect to BrowserClaw at ${endpoint.href}`,
       cause,
     )
   }

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Entry point for the BrowserOS Codex plugin.
+ * Entry point for the BrowserClaw Codex plugin.
  *
  * Codex spawns this as a stdio MCP server. We turn around and act as an
- * MCP client against the BrowserOS desktop app's StreamableHTTP MCP
+ * MCP client against the BrowserClaw desktop app's StreamableHTTP MCP
  * endpoint at <discovered base>/mcp. Each Codex request is forwarded to
- * BrowserOS verbatim, so Codex sees BrowserOS's real tool surface.
+ * BrowserClaw verbatim, so Codex sees BrowserClaw's real tool surface.
  *
  * This file is intentionally identical in shape to the wrapper shipped in
  * browserclaw-claude-desktop. Both extensions are thin stdio wrappers around
@@ -43,14 +43,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const DOWN_MESSAGES = {
   'not-installed':
-    'BrowserOS does not appear to be installed on this machine. ' +
-    'Install it from https://browseros.com, then ask me again.',
+    'BrowserClaw does not appear to be installed on this machine. ' +
+    'Install it from https://browseros.com/agents, then ask me again.',
   'installed-not-running':
-    'BrowserOS is installed but I could not reach it. I checked the ' +
+    'BrowserClaw is installed but I could not reach it. I checked the ' +
     'running-port record and the default (http://127.0.0.1:9200), and ' +
     'got no response on either.\n\n' +
-    '  1. Is BrowserOS open? The MCP server runs while the app is running.\n' +
-    '  2. If BrowserOS runs on a custom port, set BROWSERCLAW_URL_OVERRIDE ' +
+    '  1. Is BrowserClaw open? The MCP server runs while the app is running.\n' +
+    '  2. If BrowserClaw runs on a custom port, set BROWSERCLAW_URL_OVERRIDE ' +
     'in ~/.codex/config.toml.',
 }
 
@@ -64,7 +64,7 @@ function messageForResult(result) {
   if (!result || result.state === 'running') return ''
   if (result.state === 'override-not-loopback') {
     return (
-      `The configured BrowserOS URL ${result.attempted} is not a ` +
+      `The configured BrowserClaw URL ${result.attempted} is not a ` +
       'loopback address. For security, only URLs on 127.0.0.1, [::1], ' +
       'or localhost are allowed. Update BROWSERCLAW_URL_OVERRIDE in ' +
       '~/.codex/config.toml, or remove it to auto-discover.'
@@ -72,7 +72,7 @@ function messageForResult(result) {
   }
   if (result.state === 'override-unreachable') {
     return (
-      `The configured BrowserOS URL ${result.attempted} is unreachable. ` +
+      `The configured BrowserClaw URL ${result.attempted} is unreachable. ` +
       'Check BROWSERCLAW_URL_OVERRIDE in ~/.codex/config.toml, or remove ' +
       'it to auto-discover on the default port.'
     )
@@ -114,7 +114,7 @@ async function readWrapperVersion() {
 
 // ---------------------------------------------------------------------------
 // Inner client lifecycle. Single live connection at a time; the wrapper
-// transparently reconnects on the next call when BrowserOS comes back up.
+// transparently reconnects on the next call when BrowserClaw comes back up.
 // ---------------------------------------------------------------------------
 
 /**
@@ -131,7 +131,7 @@ function logDiscoveryOutcome(state, msg, extra) {
 }
 
 /**
- * Try to discover BrowserOS and open the inner client. Never throws.
+ * Try to discover BrowserClaw and open the inner client. Never throws.
  * Returns the handle on success, null on failure (caller decides what to
  * surface). Stashes the latest discovery result on `state.lastResult` so
  * the tool-call error handler can pick the right user-facing message.
@@ -151,7 +151,7 @@ async function tryOpenInner(state, version) {
 
   try {
     const inner = await openInnerClient(result.url, version)
-    logDiscoveryOutcome(state, 'connected to BrowserOS', {
+    logDiscoveryOutcome(state, 'connected to BrowserClaw', {
       baseUrl: result.url,
       source: result.source,
       serverInfo: inner.serverInfo,
@@ -165,7 +165,7 @@ async function tryOpenInner(state, version) {
           : String(err.cause ?? '')
       logDiscoveryOutcome(
         state,
-        'discovery: BrowserOS URL found but connect failed',
+        'discovery: BrowserClaw URL found but connect failed',
         {
           baseUrl: result.url,
           attempted: `${result.url}/mcp`,
@@ -174,7 +174,7 @@ async function tryOpenInner(state, version) {
       )
       // Transport rejects fold into the same state the user was already in.
       // Re-tag as installed-not-running so the tool-call message tells the
-      // reader to check that BrowserOS is open and on the expected port,
+      // reader to check that BrowserClaw is open and on the expected port,
       // instead of leaving the last successful `running` result stashed.
       state.lastResult = { state: 'installed-not-running', url: null }
     } else {
@@ -187,7 +187,7 @@ async function tryOpenInner(state, version) {
 /**
  * Single-flight reconnect: concurrent callers share one in-flight
  * `tryOpenInner` so we never end up with multiple live MCP Clients pointing at
- * the same BrowserOS instance, each holding an open HTTP transport. The first
+ * the same BrowserClaw instance, each holding an open HTTP transport. The first
  * caller to find `state.inner === null` creates the promise on `state.reconnect`
  * and stores its resolved value into `state.inner`. Subsequent callers that
  * race in await the same promise. `.finally()` clears `state.reconnect` after
@@ -222,7 +222,7 @@ async function callWithReconnect(state, version, op) {
       const stale = state.inner
       state.inner = null
       // Clear the dedup key so a successful reconnect logs the new
-      // "connected to BrowserOS" line even when the URL+serverInfo are
+      // "connected to BrowserClaw" line even when the URL+serverInfo are
       // identical to the previous connect (the common case for a
       // transient transport blip).
       state.lastDiscoveryLog = undefined
@@ -245,7 +245,7 @@ async function callWithReconnect(state, version, op) {
 
 function buildOuterServer({ initialInner, version, state }) {
   // Match the inner server's capabilities when we have them so Codex sees
-  // the BrowserOS surface. When we do not (BrowserOS was down at startup),
+  // the BrowserClaw surface. When we do not (BrowserClaw was down at startup),
   // advertise tools-only so Codex does not give up on the plugin entirely.
   // tools/call will return the down error in that case.
   const capabilities = initialInner?.capabilities ?? { tools: {} }
@@ -261,7 +261,7 @@ function buildOuterServer({ initialInner, version, state }) {
         inner.client.listTools(request.params),
       )
     } catch {
-      // Decision per plan: return an empty list when BrowserOS is unreachable.
+      // Decision per plan: return an empty list when BrowserClaw is unreachable.
       // We do NOT advertise tools we cannot back, and we do NOT cache.
       return { tools: [] }
     }
