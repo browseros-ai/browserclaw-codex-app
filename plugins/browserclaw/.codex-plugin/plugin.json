@@ -7,7 +7,7 @@
     "url": "https://browseros.com"
   },
   "homepage": "https://browseros.com/agents",
-  "repository": "https://github.com/browseros-ai/browseros-codex-app",
+  "repository": "https://github.com/browseros-ai/browserclaw-codex-app",
   "license": "MIT",
   "keywords": ["browser", "browserclaw", "browseros", "chromium", "web-automation", "mcp"],
   "mcpServers": "./.mcp.json",

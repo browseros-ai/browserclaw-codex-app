@@ -8,10 +8,10 @@
   "homepage": "https://browseros.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/browseros-ai/browseros-codex-app.git"
+    "url": "https://github.com/browseros-ai/browserclaw-codex-app.git"
   },
   "bugs": {
-    "url": "https://github.com/browseros-ai/browseros-codex-app/issues"
+    "url": "https://github.com/browseros-ai/browserclaw-codex-app/issues"
   },
   "type": "module",
   "main": "dist/wrapper.js",

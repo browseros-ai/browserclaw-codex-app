@@ -21,7 +21,7 @@ No accounts, no API keys, no credentials needed. BrowserClaw runs entirely on th
 Register this repo as a plugin marketplace, then install the plugin from it:
 
 ```bash
-codex plugin marketplace add browseros-ai/browseros-codex-app
+codex plugin marketplace add browseros-ai/browserclaw-codex-app
 codex plugin add browserclaw@browserclaw
 ```
 
