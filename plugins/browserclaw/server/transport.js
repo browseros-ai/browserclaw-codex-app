@@ -14,7 +14,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
-const WRAPPER_NAME = 'browseros-codex-wrapper'
+const WRAPPER_NAME = 'browserclaw-codex-wrapper'
 
 /**
  * Custom error type so the wrapper can distinguish connect failures from

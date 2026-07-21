@@ -43,8 +43,8 @@ jobs:
         run: |
           set -euo pipefail
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PLUGIN_VERSION=$(jq -r '.version' plugins/browseros/.codex-plugin/plugin.json)
-          PKG_VERSION=$(jq -r '.version' plugins/browseros/package.json)
+          PLUGIN_VERSION=$(jq -r '.version' plugins/browserclaw/.codex-plugin/plugin.json)
+          PKG_VERSION=$(jq -r '.version' plugins/browserclaw/package.json)
           if [ "$TAG_VERSION" != "$PLUGIN_VERSION" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} (version ${TAG_VERSION}) does not match plugin.json version ${PLUGIN_VERSION}. Bump plugin.json and re-tag."
             exit 1
@@ -56,13 +56,13 @@ jobs:
           echo "Tag, plugin.json, and package.json all agree on ${TAG_VERSION}."
 
       - name: Verify committed dist matches source
-        working-directory: plugins/browseros
+        working-directory: plugins/browserclaw
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
           bun run build
           if ! git diff --exit-code dist/; then
-            echo "::error::plugins/browseros/dist/ is out of date with source at this tag. Run 'cd plugins/browseros && bun run build' and re-tag."
+            echo "::error::plugins/browserclaw/dist/ is out of date with source at this tag. Run 'cd plugins/browserclaw && bun run build' and re-tag."
             exit 1
           fi
           echo "dist/ matches source."

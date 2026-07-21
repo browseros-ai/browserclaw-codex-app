@@ -26,8 +26,8 @@ OpenAI's curated plugin directory does not accept third-party submissions yet, s
 # 1. Register this repo as a plugin marketplace
 codex plugin marketplace add browseros-ai/browseros-codex-app
 
-# 2. Install the plugin from it (<plugin>@<marketplace>, both named "browseros")
-codex plugin add browseros@browseros
+# 2. Install the plugin from it (<plugin>@<marketplace>, both named "browserclaw")
+codex plugin add browserclaw@browserclaw
 ```
 
 Then start a **new Codex thread** so it picks up the plugin's skill and tools.
@@ -46,7 +46,7 @@ Open BrowserClaw, then in the Codex desktop app start a new chat and ask:
 
 > Open browseros.com in a new tab and tell me the page title.
 
-Codex should call BrowserClaw's `navigate` and `read` tools (surfaced as `mcp__browseros__navigate` and `mcp__browseros__read`) and answer.
+Codex should call BrowserClaw's `navigate` and `read` tools (surfaced as `mcp__browserclaw__navigate` and `mcp__browserclaw__read`) and answer.
 
 ## Configuration
 
@@ -55,11 +55,11 @@ Most users do not need to configure anything. The wrapper discovers the live Bro
 If BrowserClaw runs on a non-default port, add a loopback override to `~/.codex/config.toml`:
 
 ```toml
-[plugins."browseros@browseros".mcp_servers.browseros.env]
+[plugins."browserclaw@browserclaw".mcp_servers.browserclaw.env]
 BROWSERCLAW_URL_OVERRIDE = "http://127.0.0.1:9300"
 ```
 
-The override must be a loopback address (`127.0.0.1`, `[::1]`, or `localhost`); a non-loopback URL is rejected so a misconfigured value cannot forward Codex's traffic to a public host. The older `BROWSEROS_URL_OVERRIDE` name is still accepted as a legacy alias.
+The override must be a loopback address (`127.0.0.1`, `[::1]`, or `localhost`); a non-loopback URL is rejected so a misconfigured value cannot forward Codex's traffic to a public host.
 
 Restart the Codex desktop app and the override takes effect on the next plugin spawn. (The Codex desktop app's Settings UI does not surface per-plugin env vars; `config.toml` is the documented path.)
 
@@ -68,8 +68,8 @@ Restart the Codex desktop app and the override takes effect on the next plugin s
 Refresh the marketplace snapshot, reinstall, and start a new thread:
 
 ```bash
-codex plugin marketplace upgrade browseros
-codex plugin add browseros@browseros
+codex plugin marketplace upgrade browserclaw
+codex plugin add browserclaw@browserclaw
 ```
 
 ## Troubleshooting
@@ -88,11 +88,11 @@ Confirm BrowserClaw is installed and has been launched at least once (`ls ~/.bro
 
 ## Local development
 
-The runtime artifact is a single bundled file at `plugins/browseros/dist/wrapper.js`. Source lives at `plugins/browseros/server/*.js`. The bundle is produced by Bun.
+The runtime artifact is a single bundled file at `plugins/browserclaw/dist/wrapper.js`. Source lives at `plugins/browserclaw/server/*.js`. The bundle is produced by Bun.
 
 ```bash
 # One-time setup
-cd plugins/browseros
+cd plugins/browserclaw
 bun install
 
 # After editing server/*.js:
@@ -103,7 +103,7 @@ bun run build
 
 ### Tests
 
-Unit tests cover the discovery logic (loopback guard, env-var precedence, and the on-disk source readers). They import the pure discovery modules directly, so no build or running BrowserClaw is needed:
+Unit tests cover the discovery logic (loopback guard and the on-disk source readers). They import the pure discovery modules directly, so no build or running BrowserClaw is needed:
 
 ```bash
 npm test
@@ -125,11 +125,11 @@ To test a local clone end-to-end against the Codex desktop app, wire it in as a 
 mkdir -p ~/.agents/plugins
 cat > ~/.agents/plugins/marketplace.json <<'EOF'
 {
-  "name": "browseros-local",
+  "name": "browserclaw-local",
   "interface": { "displayName": "BrowserClaw (local)" },
   "plugins": [{
-    "name": "browseros",
-    "source": { "source": "local", "path": "/absolute/path/to/browseros-codex-app/plugins/browseros" },
+    "name": "browserclaw",
+    "source": { "source": "local", "path": "/absolute/path/to/browseros-codex-app/plugins/browserclaw" },
     "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
     "category": "Developer Tools"
   }]
@@ -153,12 +153,12 @@ Restart the Codex desktop app. BrowserClaw shows up under your local marketplace
 │   ├── test.yml                  # runs the discovery unit tests
 │   └── release.yml               # cuts a GitHub Release on a version tag
 └── plugins/
-    └── browseros/
+    └── browserclaw/
         ├── .codex-plugin/
         │   └── plugin.json       # Codex plugin manifest
         ├── .mcp.json             # stdio MCP server entry: node ./dist/wrapper.js
         ├── skills/
-        │   └── browseros/        # SKILL.md: teaches Codex to reach for BrowserClaw
+        │   └── browserclaw/      # SKILL.md: teaches Codex to reach for BrowserClaw
         ├── server/               # source: wrapper.js, discovery.js, on-disk-discovery.js, transport.js
         ├── test/                 # unit tests for discovery + on-disk-discovery
         ├── scripts/

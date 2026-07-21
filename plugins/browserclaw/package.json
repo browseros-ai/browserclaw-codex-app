@@ -1,5 +1,5 @@
 {
-  "name": "browseros-codex",
+  "name": "browserclaw-codex",
   "version": "0.2.0",
   "private": true,
   "description": "BrowserClaw plugin for OpenAI Codex. Forwards Codex tool calls to a locally running BrowserClaw browser over MCP.",

@@ -1,15 +1,15 @@
 {
-  "name": "browseros",
+  "name": "browserclaw",
   "version": "0.2.0",
   "description": "Drive a real Chromium browser from Codex via BrowserClaw.",
   "author": {
     "name": "BrowserOS",
     "url": "https://browseros.com"
   },
-  "homepage": "https://browseros.com",
+  "homepage": "https://browseros.com/agents",
   "repository": "https://github.com/browseros-ai/browseros-codex-app",
   "license": "MIT",
-  "keywords": ["browser", "browseros", "chromium", "web-automation", "mcp"],
+  "keywords": ["browser", "browserclaw", "browseros", "chromium", "web-automation", "mcp"],
   "mcpServers": "./.mcp.json",
   "skills": "./skills/",
   "interface": {

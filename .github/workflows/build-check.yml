@@ -1,6 +1,6 @@
 name: Build check
 
-# Fail a PR when plugins/browseros/dist/ is not the exact output of building
+# Fail a PR when plugins/browserclaw/dist/ is not the exact output of building
 # the current server/ sources. The committed dist is the runtime artifact
 # Codex spawns at install time; if it drifts from source, users get stale
 # behaviour even though source changes look reviewed.
@@ -8,10 +8,10 @@ name: Build check
 on:
   pull_request:
     paths:
-      - 'plugins/browseros/server/**'
-      - 'plugins/browseros/dist/**'
-      - 'plugins/browseros/package.json'
-      - 'plugins/browseros/bun.lock'
+      - 'plugins/browserclaw/server/**'
+      - 'plugins/browserclaw/dist/**'
+      - 'plugins/browserclaw/package.json'
+      - 'plugins/browserclaw/bun.lock'
       - '.github/workflows/build-check.yml'
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: plugins/browseros
+        working-directory: plugins/browserclaw
     steps:
       # Third-party actions are pinned to immutable commit SHAs so a
       # supply-chain compromise of the upstream repo cannot silently change
@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! git diff --exit-code dist/; then
-            echo "::error::plugins/browseros/dist/ is out of date with plugins/browseros/server/. Run 'cd plugins/browseros && bun run build' locally and commit the result."
+            echo "::error::plugins/browserclaw/dist/ is out of date with plugins/browserclaw/server/. Run 'cd plugins/browserclaw && bun run build' locally and commit the result."
             exit 1
           fi
           echo "dist/ matches source."

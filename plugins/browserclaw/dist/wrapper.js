@@ -14382,12 +14382,9 @@ function normalizeUrl(raw) {
   }
 }
 function readOverrideEnv() {
-  const primary = process.env.BROWSERCLAW_URL_OVERRIDE;
-  if (typeof primary === "string" && primary.trim().length > 0)
-    return primary;
-  const legacy = process.env.BROWSEROS_URL_OVERRIDE;
-  if (typeof legacy === "string" && legacy.trim().length > 0)
-    return legacy;
+  const value = process.env.BROWSERCLAW_URL_OVERRIDE;
+  if (typeof value === "string" && value.trim().length > 0)
+    return value;
   return;
 }
 async function probeHealth(baseUrl) {
@@ -16409,7 +16406,7 @@ class StreamableHTTPClientTransport {
 }
 
 // server/transport.js
-var WRAPPER_NAME = "browseros-codex-wrapper";
+var WRAPPER_NAME = "browserclaw-codex-wrapper";
 
 class TransportConnectError extends Error {
   constructor(userMessage, cause) {
@@ -16466,16 +16463,16 @@ function messageForResult(result) {
 }
 function logInfo(msg, extra) {
   if (extra !== undefined) {
-    process.stderr.write(`[browseros] ${msg} ${JSON.stringify(extra)}
+    process.stderr.write(`[browserclaw] ${msg} ${JSON.stringify(extra)}
 `);
   } else {
-    process.stderr.write(`[browseros] ${msg}
+    process.stderr.write(`[browserclaw] ${msg}
 `);
   }
 }
 function logError(msg, err) {
   const detail = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`[browseros] error: ${msg}: ${detail}
+  process.stderr.write(`[browserclaw] error: ${msg}: ${detail}
 `);
 }
 async function readWrapperVersion() {
@@ -16558,7 +16555,7 @@ async function callWithReconnect(state, version2, op) {
 }
 function buildOuterServer({ initialInner, version: version2, state }) {
   const capabilities = initialInner?.capabilities ?? { tools: {} };
-  const server = new Server({ name: "browseros-codex", version: version2 }, { capabilities });
+  const server = new Server({ name: "browserclaw-codex", version: version2 }, { capabilities });
   server.setRequestHandler(ListToolsRequestSchema, async (request) => {
     try {
       return await callWithReconnect(state, version2, (inner) => inner.client.listTools(request.params));

@@ -86,15 +86,15 @@ function messageForResult(result) {
 
 function logInfo(msg, extra) {
   if (extra !== undefined) {
-    process.stderr.write(`[browseros] ${msg} ${JSON.stringify(extra)}\n`)
+    process.stderr.write(`[browserclaw] ${msg} ${JSON.stringify(extra)}\n`)
   } else {
-    process.stderr.write(`[browseros] ${msg}\n`)
+    process.stderr.write(`[browserclaw] ${msg}\n`)
   }
 }
 
 function logError(msg, err) {
   const detail = err instanceof Error ? err.message : String(err)
-  process.stderr.write(`[browseros] error: ${msg}: ${detail}\n`)
+  process.stderr.write(`[browserclaw] error: ${msg}: ${detail}\n`)
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ function buildOuterServer({ initialInner, version, state }) {
   const capabilities = initialInner?.capabilities ?? { tools: {} }
 
   const server = new Server(
-    { name: 'browseros-codex', version },
+    { name: 'browserclaw-codex', version },
     { capabilities },
   )
 

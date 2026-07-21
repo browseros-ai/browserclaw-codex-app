@@ -6,7 +6,7 @@ This document walks a reviewer end-to-end from a clean machine to a working test
 
 A small stdio MCP server that the Codex desktop app spawns as a subprocess. It has no tools of its own. It discovers a running BrowserClaw instance on the same machine and forwards Codex's tool calls to BrowserClaw's local MCP endpoint. Every tool Codex sees in `tools/list` comes from BrowserClaw.
 
-The only shipped runtime file is `plugins/browseros/dist/wrapper.js`, a single Bun-produced bundle of `plugins/browseros/server/*.js`. CI (`.github/workflows/build-check.yml`) fails any PR where the committed bundle drifts from source, so the bundle always corresponds to the reviewable source.
+The only shipped runtime file is `plugins/browserclaw/dist/wrapper.js`, a single Bun-produced bundle of `plugins/browserclaw/server/*.js`. CI (`.github/workflows/build-check.yml`) fails any PR where the committed bundle drifts from source, so the bundle always corresponds to the reviewable source.
 
 ## What you need
 
@@ -22,7 +22,7 @@ Register this repo as a plugin marketplace, then install the plugin from it:
 
 ```bash
 codex plugin marketplace add browseros-ai/browseros-codex-app
-codex plugin add browseros@browseros
+codex plugin add browserclaw@browserclaw
 ```
 
 Start a new Codex thread so it picks up the plugin's skill and tools. (The plugin also appears as **BrowserClaw** in the `/plugins` menu, where it can be installed from the UI instead.)
@@ -34,7 +34,7 @@ With BrowserClaw open in the background, in a new Codex conversation ask:
 > Open browseros.com in a new tab and tell me the page title.
 
 Expected behaviour:
-- Codex calls BrowserClaw's `navigate` tool (surfaced as `mcp__browseros__navigate`) to open a new page.
+- Codex calls BrowserClaw's `navigate` tool (surfaced as `mcp__browserclaw__navigate`) to open a new page.
 - BrowserClaw opens a real Chromium tab.
 - Codex calls `read` or `take_snapshot`.
 - Codex answers with the page title.
@@ -68,12 +68,12 @@ The wrapper forwards BrowserClaw's tool definitions verbatim; it does not add, v
 
 ## Debugging
 
-The wrapper logs to stderr, prefixing every line with `[browseros]`. Codex captures plugin stderr in its logs directory (under `~/.codex/`; the exact filename depends on the Codex app version).
+The wrapper logs to stderr, prefixing every line with `[browserclaw]`. Codex captures plugin stderr in its logs directory (under `~/.codex/`; the exact filename depends on the Codex app version).
 
 A successful connection logs a line like:
 
 ```
-[browseros] connected to BrowserClaw {"baseUrl":"http://127.0.0.1:9200","source":"runtime","serverInfo":{...}}
+[browserclaw] connected to BrowserClaw {"baseUrl":"http://127.0.0.1:9200","source":"runtime","serverInfo":{...}}
 ```
 
 The `source` field indicates how the plugin discovered BrowserClaw's URL: `override` (an explicitly configured `BROWSERCLAW_URL_OVERRIDE` in `~/.codex/config.toml`; loopback only), `runtime` (preferred automatic discovery via `~/.browserclaw/runtime.json`), `manifest`, `log`, or `default`.
@@ -85,11 +85,11 @@ When BrowserClaw is unreachable the wrapper logs the discovery state instead (`d
 Most users configure nothing. If BrowserClaw runs on a custom loopback port, add an override to `~/.codex/config.toml`:
 
 ```toml
-[plugins."browseros@browseros".mcp_servers.browseros.env]
+[plugins."browserclaw@browserclaw".mcp_servers.browserclaw.env]
 BROWSERCLAW_URL_OVERRIDE = "http://127.0.0.1:9300"
 ```
 
-The override is restricted to loopback hostnames (`127.0.0.1`, `[::1]`, `localhost`); a non-loopback value is rejected so a misconfigured URL cannot forward Codex's traffic to a public host. The legacy `BROWSEROS_URL_OVERRIDE` name is still accepted.
+The override is restricted to loopback hostnames (`127.0.0.1`, `[::1]`, `localhost`); a non-loopback value is rejected so a misconfigured URL cannot forward Codex's traffic to a public host.
 
 ## Uninstall
 

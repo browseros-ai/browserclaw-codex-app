@@ -1,5 +1,5 @@
 {
-  "browseros": {
+  "browserclaw": {
     "command": "node",
     "args": ["./dist/wrapper.js"]
   }

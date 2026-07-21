@@ -8,9 +8,9 @@ name: Test
 on:
   pull_request:
     paths:
-      - 'plugins/browseros/server/**'
-      - 'plugins/browseros/test/**'
-      - 'plugins/browseros/package.json'
+      - 'plugins/browserclaw/server/**'
+      - 'plugins/browserclaw/test/**'
+      - 'plugins/browserclaw/package.json'
       - '.github/workflows/test.yml'
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: plugins/browseros
+        working-directory: plugins/browserclaw
     steps:
       # Third-party actions are pinned to immutable commit SHAs so a
       # supply-chain compromise of the upstream repo cannot silently change

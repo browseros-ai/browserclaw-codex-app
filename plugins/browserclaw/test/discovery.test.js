@@ -1,12 +1,11 @@
 /**
- * Unit tests for the loopback restriction and env-var handling on the
- * user-configurable URL override.
+ * Unit tests for the loopback restriction on the user-configurable URL
+ * override (BROWSERCLAW_URL_OVERRIDE).
  *
  * The override is the one input the user directly controls (via
  * ~/.codex/config.toml). Restricting it to loopback prevents a
  * misconfigured or hostile URL from making the wrapper forward MCP
- * traffic to a public host. These tests pin that guard, plus the
- * BROWSERCLAW_URL_OVERRIDE / BROWSEROS_URL_OVERRIDE precedence.
+ * traffic to a public host. These tests pin that guard.
  *
  * Notes on shape:
  *   - Non-loopback hosts short-circuit before any network I/O, so tests
@@ -27,32 +26,20 @@ import assert from 'node:assert/strict'
 import { discoverBaseUrl } from '../server/discovery.js'
 
 /**
- * Run `fn` with the two override env vars set to the given values, then
- * restore whatever was there before. Both vars are cleared first so the
- * ambient environment (a dev machine may export one) cannot leak into
- * the assertion.
+ * Run `fn` with BROWSERCLAW_URL_OVERRIDE set to `url`, then restore whatever
+ * was there before. The var is cleared when `url` is undefined so the ambient
+ * environment (a dev machine may export it) cannot leak into the assertion.
  */
-function withEnv({ browserclaw, browseros }, fn) {
-  const prev = {
-    browserclaw: process.env.BROWSERCLAW_URL_OVERRIDE,
-    browseros: process.env.BROWSEROS_URL_OVERRIDE,
-  }
-  const set = (name, value) => {
-    if (value === undefined) delete process.env[name]
-    else process.env[name] = value
-  }
-  set('BROWSERCLAW_URL_OVERRIDE', browserclaw)
-  set('BROWSEROS_URL_OVERRIDE', browseros)
+function withOverride(url, fn) {
+  const prev = process.env.BROWSERCLAW_URL_OVERRIDE
+  if (url === undefined) delete process.env.BROWSERCLAW_URL_OVERRIDE
+  else process.env.BROWSERCLAW_URL_OVERRIDE = url
   return Promise.resolve()
     .then(() => fn())
     .finally(() => {
-      set('BROWSERCLAW_URL_OVERRIDE', prev.browserclaw)
-      set('BROWSEROS_URL_OVERRIDE', prev.browseros)
+      if (prev === undefined) delete process.env.BROWSERCLAW_URL_OVERRIDE
+      else process.env.BROWSERCLAW_URL_OVERRIDE = prev
     })
-}
-
-function withOverride(url, fn) {
-  return withEnv({ browserclaw: url, browseros: undefined }, fn)
 }
 
 // ---------------------------------------------------------------------------
@@ -122,31 +109,3 @@ test('accepts IPv6 loopback [::1] (reaches probe, then unreachable)', () =>
     assert.equal(result.state, 'override-unreachable')
     assert.equal(result.attempted, 'http://[::1]:1')
   }))
-
-// ---------------------------------------------------------------------------
-// Env-var precedence: BROWSERCLAW_URL_OVERRIDE wins; BROWSEROS_URL_OVERRIDE
-// is honoured as a legacy alias only when the new name is unset.
-// ---------------------------------------------------------------------------
-
-test('honours the legacy BROWSEROS_URL_OVERRIDE when the new name is unset', () =>
-  withEnv({ browserclaw: undefined, browseros: 'http://127.0.0.1:1' }, async () => {
-    const result = await discoverBaseUrl()
-    // Loopback + nothing listening -> reaches probe -> unreachable, which
-    // proves the legacy var was read (otherwise no override would apply and
-    // discovery would fall through to the on-disk sources).
-    assert.equal(result.state, 'override-unreachable')
-    assert.equal(result.attempted, 'http://127.0.0.1:1')
-  }))
-
-test('prefers BROWSERCLAW_URL_OVERRIDE over the legacy BROWSEROS_URL_OVERRIDE', () =>
-  withEnv(
-    { browserclaw: 'http://127.0.0.1:1', browseros: 'https://evil.example.com' },
-    async () => {
-      const result = await discoverBaseUrl()
-      // If the legacy var had won we would see override-not-loopback for the
-      // public URL. Seeing override-unreachable for the loopback value proves
-      // the new name took precedence.
-      assert.equal(result.state, 'override-unreachable')
-      assert.equal(result.attempted, 'http://127.0.0.1:1')
-    },
-  ))

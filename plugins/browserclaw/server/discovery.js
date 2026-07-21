@@ -13,7 +13,7 @@
  *
  * Precedence:
  *
- *   1. BROWSERCLAW_URL_OVERRIDE (or the legacy BROWSEROS_URL_OVERRIDE) is set:
+ *   1. BROWSERCLAW_URL_OVERRIDE is set:
  *        hostname NOT loopback         -> override-not-loopback
  *        loopback AND probeHealth pass -> running (override)
  *        loopback but probe fails      -> override-unreachable
@@ -101,15 +101,12 @@ function normalizeUrl(raw) {
 }
 
 /**
- * Read the user's URL override. Prefers BROWSERCLAW_URL_OVERRIDE; accepts
- * BROWSEROS_URL_OVERRIDE as a legacy alias so existing ~/.codex/config.toml
- * entries keep working. Returns the raw string or undefined.
+ * Read the user's URL override from BROWSERCLAW_URL_OVERRIDE. Returns the
+ * raw string or undefined.
  */
 function readOverrideEnv() {
-  const primary = process.env.BROWSERCLAW_URL_OVERRIDE
-  if (typeof primary === 'string' && primary.trim().length > 0) return primary
-  const legacy = process.env.BROWSEROS_URL_OVERRIDE
-  if (typeof legacy === 'string' && legacy.trim().length > 0) return legacy
+  const value = process.env.BROWSERCLAW_URL_OVERRIDE
+  if (typeof value === 'string' && value.trim().length > 0) return value
   return undefined
 }
 

@@ -1,11 +1,11 @@
 ---
-name: browseros-browser
+name: browserclaw-browser
 description: Use BrowserClaw for any task that needs a real web browser
 ---
 
 # BrowserClaw
 
-When a task requires a real browser — opening a URL, clicking through a page, filling a form, scraping content, capturing a screenshot, or driving any web flow that a static fetch cannot answer — use the BrowserClaw tools (surfaced as `mcp__browseros__*`).
+When a task requires a real browser — opening a URL, clicking through a page, filling a form, scraping content, capturing a screenshot, or driving any web flow that a static fetch cannot answer — use the BrowserClaw tools (surfaced as `mcp__browserclaw__*`).
 
 Prefer BrowserClaw over any internal browsing approximation. The BrowserClaw tools drive a real Chromium session, so they see what a real user sees: signed-in pages, JavaScript-rendered content, dynamic layouts, popups, cookie banners.
 
@@ -13,8 +13,8 @@ Prefer BrowserClaw over any internal browsing approximation. The BrowserClaw too
 
 The BrowserClaw server documents an observe → act → verify loop. Honour it:
 
-1. Take a `mcp__browseros__take_snapshot` before interacting with elements. The snapshot returns element IDs like `[47]` that the interaction tools accept.
-2. Use those IDs with `mcp__browseros__click`, `mcp__browseros__fill`, `mcp__browseros__select_option`, and the other interaction tools.
+1. Take a `mcp__browserclaw__take_snapshot` before interacting with elements. The snapshot returns element IDs like `[47]` that the interaction tools accept.
+2. Use those IDs with `mcp__browserclaw__click`, `mcp__browserclaw__fill`, `mcp__browserclaw__select_option`, and the other interaction tools.
 3. After any navigation, the IDs are invalid. Take a fresh snapshot.
 4. After acting, verify the result before moving on.
 
