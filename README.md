@@ -6,17 +6,17 @@ BrowserClaw is BrowserOS's Chromium-based browser for agents. This plugin is the
 
 ## How it works
 
-BrowserClaw runs on your machine and exposes a local MCP endpoint (by default `http://127.0.0.1:9200/mcp`). This plugin is a thin stdio-to-HTTP proxy: the Codex desktop app spawns it as a stdio MCP server, it auto-detects the running BrowserClaw instance, and it forwards every tool call to BrowserClaw's `/mcp` endpoint. It has no tools of its own; everything Codex sees comes from BrowserClaw.
+BrowserClaw runs on your machine and exposes a local MCP endpoint (the port is dynamic; `http://127.0.0.1:9200/mcp` by default). When Codex spawns this plugin, a small Node launcher discovers the live BrowserClaw URL, then hands off to [`mcp-remote`](https://github.com/geelen/mcp-remote), which bridges Codex's stdio to BrowserClaw's HTTP MCP endpoint. The plugin has no tools of its own; everything Codex sees comes from BrowserClaw.
 
 ```
-Codex desktop app  <->  wrapper (stdio MCP)  <->  BrowserClaw (HTTP MCP)
+Codex  <->  launcher (discovers URL)  ->  mcp-remote (stdio <-> HTTP)  <->  BrowserClaw
 ```
 
 ## Prerequisites
 
 1. **BrowserClaw** from https://browseros.com/agents (a Chromium-based browser). Open it once after installing so it initialises its local state.
 2. **Codex desktop app** from https://developers.openai.com/codex/app.
-3. **Node.js 18 or newer** on PATH. Codex does not bundle a Node runtime; the wrapper needs your system Node. Check with `node --version`.
+3. **Node.js 18 or newer on your PATH. This is required.** Codex does not bundle a Node runtime for third-party plugins, so this plugin cannot run without your system Node. It uses `npx` (which ships with Node) to fetch and run [`mcp-remote`](https://github.com/geelen/mcp-remote) on first use. Verify with `node --version` and `npx --version`; if either is missing, install Node from https://nodejs.org first.
 
 ## Install the plugin
 
@@ -50,7 +50,7 @@ Codex should call BrowserClaw's `navigate` and `read` tools (surfaced as `mcp__b
 
 ## Configuration
 
-Most users do not need to configure anything. The wrapper discovers the live BrowserClaw MCP URL from `~/.browserclaw/runtime.json` (with the manifest and server log as fallbacks), then the default port.
+Most users do not need to configure anything. The launcher discovers the live BrowserClaw MCP URL from `~/.browserclaw/runtime.json` (with the manifest and server log as fallbacks), then the default port.
 
 If BrowserClaw runs on a non-default port, add a loopback override to `~/.codex/config.toml`:
 
@@ -82,30 +82,24 @@ Open the BrowserClaw app. The MCP server starts with the app. If you closed Brow
 
 Tell Codex explicitly: "Use BrowserClaw to do X." The bundled skill nudges this routing, but explicit prompting is the most reliable way to verify the wiring.
 
-**Empty tool list.**
+**Plugin fails to start, or a connection error.**
 
-Confirm BrowserClaw is installed and has been launched at least once (`ls ~/.browserclaw/runtime.json` should succeed). Restart the Codex desktop app after installing the plugin.
+When it cannot reach BrowserClaw, the launcher prints guidance (visible in Codex's plugin logs) and exits, so open BrowserClaw before starting your Codex session. Confirm it is installed and has been launched at least once (`ls ~/.browserclaw/runtime.json` should succeed), then restart the Codex desktop app.
+
+**First run is slow, or fails offline.**
+
+On first use, `npx` downloads `mcp-remote`. That needs network access once; afterwards it is cached. If BrowserClaw browsing hangs on the very first call, give it a moment or run `npx mcp-remote@0.1.38 --help` once to warm the cache.
 
 ## Local development
 
-The runtime artifact is a single bundled file at `plugins/browserclaw/dist/wrapper.js`. Source lives at `plugins/browserclaw/server/*.js`. The bundle is produced by Bun.
-
-```bash
-# One-time setup
-cd plugins/browserclaw
-bun install
-
-# After editing server/*.js:
-bun run build
-```
-
-`bun run build` runs `bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'`. The dist file is committed to the repo; CI (.github/workflows/build-check.yml) fails any PR where `dist/` does not match the source.
+The plugin runs its source directly: no build step, no bundler, no committed artifact. `.mcp.json` points Codex at `plugins/browserclaw/server/launch.js`, which uses only Node built-ins plus `mcp-remote` (fetched at runtime via `npx`). Edit `server/*.js` and it takes effect on the next plugin spawn.
 
 ### Tests
 
-Unit tests cover the discovery logic (loopback guard and the on-disk source readers). They import the pure discovery modules directly, so no build or running BrowserClaw is needed:
+Unit tests cover the discovery logic (loopback guard and the on-disk source readers) and the launcher's message + argument construction. They import the pure modules directly, so no running BrowserClaw and no network are needed:
 
 ```bash
+cd plugins/browserclaw
 npm test
 ```
 
@@ -113,10 +107,16 @@ CI (.github/workflows/test.yml) runs them on every PR that touches `server/` or 
 
 ### Smoke test
 
-The smoke harness spawns the bundled wrapper and drives it over stdio, asserting the disconnect, loopback-rejection, and (if BrowserClaw is running) happy paths. It needs a fresh build and, for the happy path, a running BrowserClaw:
+The smoke harness spawns `server/launch.js` and asserts its discovery-to-exit behaviour for the unreachable and non-loopback override cases (no BrowserClaw or mcp-remote fetch needed):
 
 ```bash
-bun run build && npm run smoke
+npm run smoke
+```
+
+For the happy path, open BrowserClaw and run the bridge directly:
+
+```bash
+npx mcp-remote@0.1.38 http://127.0.0.1:9200/mcp --allow-http
 ```
 
 To test a local clone end-to-end against the Codex desktop app, wire it in as a personal marketplace:
@@ -149,25 +149,24 @@ Restart the Codex desktop app. BrowserClaw shows up under your local marketplace
 ├── REVIEWER.md                   # clean-machine-to-working-test walkthrough for reviewers
 ├── LICENSE
 ├── .github/workflows/
-│   ├── build-check.yml           # fails PRs whose dist/ is out of date
-│   ├── test.yml                  # runs the discovery unit tests
+│   ├── test.yml                  # runs the unit tests
 │   └── release.yml               # cuts a GitHub Release on a version tag
 └── plugins/
     └── browserclaw/
         ├── .codex-plugin/
         │   └── plugin.json       # Codex plugin manifest
-        ├── .mcp.json             # stdio MCP server entry: node ./dist/wrapper.js
+        ├── .mcp.json             # stdio MCP server entry: node ./server/launch.js
         ├── skills/
         │   └── browserclaw/      # SKILL.md: teaches Codex to reach for BrowserClaw
-        ├── server/               # source: wrapper.js, discovery.js, on-disk-discovery.js, transport.js
-        ├── test/                 # unit tests for discovery + on-disk-discovery
+        ├── server/
+        │   ├── launch.js         # entry: discover BrowserClaw, hand off to mcp-remote
+        │   ├── discovery.js      # resolve the live BrowserClaw base URL
+        │   └── on-disk-discovery.js
+        ├── test/                 # unit tests for discovery + launcher
         ├── scripts/
-        │   └── smoke.js          # dev-machine stdio E2E harness
-        ├── dist/
-        │   └── wrapper.js        # committed bundle; what Codex actually spawns
+        │   └── smoke.js          # dev-machine launcher smoke harness
         ├── assets/               # icon + logo
-        ├── package.json
-        └── bun.lock
+        └── package.json
 ```
 
 ## Status

@@ -1,33 +1,22 @@
 #!/usr/bin/env node
 /**
- * Smoke harness for the BrowserClaw Codex wrapper.
+ * Smoke harness for the BrowserClaw Codex launcher.
  *
- * Spawns the SAME artifact Codex spawns in production: the bundled
- * `dist/wrapper.js`. Run `bun run build` first if you have edited
- * `server/*.js`.
+ * Spawns the SAME entry point Codex spawns in production: `server/launch.js`.
+ * Dev-machine only; not wired into CI.
  *
- * Dev-machine only. Not wired into CI, because CI does not have a running
- * BrowserClaw instance.
+ * The launcher discovers BrowserClaw, then hands off to `mcp-remote`. These
+ * checks exercise the discovery -> exit wiring WITHOUT needing BrowserClaw
+ * or an mcp-remote fetch: both cases resolve before any handoff.
  *
- * Run with:
- *   bun run build && node scripts/smoke.js          # auto-discovers BrowserClaw
- *   BROWSERCLAW_URL_OVERRIDE=... node scripts/smoke.js
+ *   1. Unreachable override: point BROWSERCLAW_URL_OVERRIDE at a dead port.
+ *      Asserts the launcher exits non-zero with the "unreachable" guidance.
+ *   2. Non-loopback override: point it at a public URL. Asserts the launcher
+ *      exits non-zero with the loopback-rejection guidance.
  *
- * What it does (sad first so contributors without BrowserClaw still verify
- * the disconnect-error wiring before the happy path can fail):
- *   1. Sad path: spawn the wrapper with BROWSERCLAW_URL_OVERRIDE pointed at
- *      port 1 (intentionally dead). Asserts:
- *        - tools/list returns an empty array
- *        - tools/call returns isError: true with the unreachable message
- *
- *   2. Non-loopback path: spawn with a public URL override. Asserts the
- *      loopback-rejection message surfaces via tools/call.
- *
- *   3. Happy path: spawn the wrapper, do initialize, list tools, call
- *      navigate("https://browseros.com"). Asserts:
- *        - initialize returns serverInfo and capabilities
- *        - tools/list contains at least one tool
- *        - tools/call returns a well-formed tool-result envelope
+ * The happy path (mcp-remote connects to a running BrowserClaw) is a manual
+ * check: with BrowserClaw open, run `node server/launch.js` and drive it from
+ * Codex, or `npx mcp-remote@0.1.38 http://127.0.0.1:9200/mcp --allow-http`.
  *
  * Exit 0 on all assertions passing, non-zero on the first failure.
  */
@@ -38,216 +27,53 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const WRAPPER_PATH = join(__dirname, '..', 'dist', 'wrapper.js')
+const LAUNCH_PATH = join(__dirname, '..', 'server', 'launch.js')
 
-// ---------------------------------------------------------------------------
-// Minimal JSON-RPC over stdio harness.
-// ---------------------------------------------------------------------------
-
-class JsonRpcChild {
-  constructor(env = {}) {
-    this.child = spawn(process.execPath, [WRAPPER_PATH], {
-      stdio: ['pipe', 'pipe', 'inherit'],
-      env: { ...process.env, ...env },
-    })
-    this.buffer = ''
-    this.pending = new Map()
-    this.nextId = 1
-    this.child.stdout.setEncoding('utf8')
-    this.child.stdout.on('data', (chunk) => this._onData(chunk))
-    this.child.once('exit', (code) => {
-      for (const [, { reject }] of this.pending) {
-        reject(new Error(`wrapper exited with code ${code}`))
-      }
-      this.pending.clear()
-    })
-  }
-
-  _onData(chunk) {
-    this.buffer += chunk
-    // MCP stdio framing is one JSON-RPC message per line.
-    let nl = this.buffer.indexOf('\n')
-    while (nl !== -1) {
-      const line = this.buffer.slice(0, nl).trim()
-      this.buffer = this.buffer.slice(nl + 1)
-      if (line) this._handleLine(line)
-      nl = this.buffer.indexOf('\n')
-    }
-  }
-
-  _handleLine(line) {
-    let parsed
-    try {
-      parsed = JSON.parse(line)
-    } catch {
-      console.error(`[smoke] non-JSON output: ${line}`)
-      return
-    }
-    if (parsed.id !== undefined && this.pending.has(parsed.id)) {
-      const { resolve, reject } = this.pending.get(parsed.id)
-      this.pending.delete(parsed.id)
-      if (parsed.error) reject(new Error(JSON.stringify(parsed.error)))
-      else resolve(parsed.result)
-    }
-    // Notifications (no id) are ignored; the smoke harness doesn't need them.
-  }
-
-  request(method, params) {
-    const id = this.nextId++
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      const frame = JSON.stringify({ jsonrpc: '2.0', id, method, params })
-      this.child.stdin.write(`${frame}\n`)
-    })
-  }
-
-  notify(method, params) {
-    const frame = JSON.stringify({ jsonrpc: '2.0', method, params })
-    this.child.stdin.write(`${frame}\n`)
-  }
-
-  async close() {
-    this.child.stdin.end()
-    if (this.child.exitCode === null) await once(this.child, 'exit')
-  }
+/**
+ * Spawn the launcher with an override and collect its exit code + stderr.
+ * The launcher exits before spawning mcp-remote for every non-running state.
+ */
+async function runLauncher(overrideUrl) {
+  const child = spawn(process.execPath, [LAUNCH_PATH], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: { ...process.env, BROWSERCLAW_URL_OVERRIDE: overrideUrl },
+  })
+  let stderr = ''
+  child.stderr.setEncoding('utf8')
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk
+  })
+  const [code] = await once(child, 'exit')
+  return { code, stderr }
 }
 
-// ---------------------------------------------------------------------------
-// Assertions
-// ---------------------------------------------------------------------------
-
-function assert(cond, msg) {
-  if (!cond) {
-    console.error(`[smoke] FAIL: ${msg}`)
+function assert(condition, message) {
+  if (!condition) {
+    console.error(`FAIL: ${message}`)
     process.exit(1)
   }
+  console.log(`ok: ${message}`)
 }
-
-async function initialize(rpc) {
-  const result = await rpc.request('initialize', {
-    protocolVersion: '2025-03-26',
-    capabilities: {},
-    clientInfo: { name: 'smoke-harness', version: '0.0.0' },
-  })
-  rpc.notify('notifications/initialized', {})
-  return result
-}
-
-// ---------------------------------------------------------------------------
-// Scenarios
-// ---------------------------------------------------------------------------
-
-async function happyPath() {
-  console.log('[smoke] happy path: spawn wrapper, expect BrowserClaw reachable')
-  const rpc = new JsonRpcChild()
-  try {
-    const init = await initialize(rpc)
-    assert(init?.serverInfo, 'initialize missing serverInfo')
-    assert(init?.capabilities, 'initialize missing capabilities')
-
-    const list = await rpc.request('tools/list', {})
-    assert(Array.isArray(list?.tools), 'tools/list did not return tools[]')
-    assert(
-      list.tools.length > 0,
-      `tools/list returned empty; BrowserClaw running? got: ${JSON.stringify(list)}`,
-    )
-    console.log(`[smoke] happy path: got ${list.tools.length} tools`)
-
-    const call = await rpc.request('tools/call', {
-      name: 'navigate',
-      arguments: { url: 'https://browseros.com' },
-    })
-    // The wrapper's job is to faithfully forward. Whether the specific tool
-    // call succeeds depends on BrowserClaw's schema, which is out of scope for
-    // this smoke test. Assert only that the response is a well-formed
-    // tool-result envelope.
-    assert(
-      Array.isArray(call?.content),
-      `tools/call returned malformed envelope: ${JSON.stringify(call)}`,
-    )
-    console.log(
-      `[smoke] happy path: tools/call returned ${call.content.length} content item(s), isError=${call.isError === true}`,
-    )
-  } finally {
-    await rpc.close()
-  }
-}
-
-async function sadPath() {
-  console.log('[smoke] sad path: spawn wrapper with dead URL override')
-  const rpc = new JsonRpcChild({
-    BROWSERCLAW_URL_OVERRIDE: 'http://127.0.0.1:1',
-  })
-  try {
-    await initialize(rpc)
-
-    const list = await rpc.request('tools/list', {})
-    assert(Array.isArray(list?.tools), 'tools/list did not return tools[]')
-    assert(
-      list.tools.length === 0,
-      `tools/list should be empty when BrowserClaw is unreachable; got: ${JSON.stringify(list)}`,
-    )
-    console.log('[smoke] sad path: tools/list returned empty')
-
-    const call = await rpc.request('tools/call', {
-      name: 'navigate',
-      arguments: { url: 'https://browseros.com' },
-    })
-    assert(
-      call?.isError === true,
-      `tools/call should set isError; got: ${JSON.stringify(call)}`,
-    )
-    const text = call?.content?.[0]?.text ?? ''
-    assert(
-      text.includes('is unreachable'),
-      `tools/call message missing expected copy; got: ${text}`,
-    )
-    console.log('[smoke] sad path: down error surfaced correctly')
-  } finally {
-    await rpc.close()
-  }
-}
-
-async function nonLoopbackPath() {
-  console.log('[smoke] non-loopback path: spawn wrapper with a public URL override')
-  const rpc = new JsonRpcChild({
-    BROWSERCLAW_URL_OVERRIDE: 'https://evil.example.com/mcp',
-  })
-  try {
-    await initialize(rpc)
-
-    const call = await rpc.request('tools/call', {
-      name: 'navigate',
-      arguments: { url: 'https://browseros.com' },
-    })
-    assert(
-      call?.isError === true,
-      `tools/call should set isError; got: ${JSON.stringify(call)}`,
-    )
-    const text = call?.content?.[0]?.text ?? ''
-    assert(
-      text.includes('is not a loopback address'),
-      `tools/call message missing loopback-rejection copy; got: ${text}`,
-    )
-    console.log('[smoke] non-loopback path: rejection message surfaced correctly')
-  } finally {
-    await rpc.close()
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Entry
-// ---------------------------------------------------------------------------
 
 async function main() {
-  // sad + non-loopback first: independent of whether BrowserClaw is installed.
-  await sadPath()
-  await nonLoopbackPath()
-  await happyPath()
-  console.log('[smoke] PASS')
+  const unreachable = await runLauncher('http://127.0.0.1:1')
+  assert(unreachable.code !== 0, 'unreachable override exits non-zero')
+  assert(
+    /unreachable/i.test(unreachable.stderr),
+    'unreachable override prints the unreachable guidance',
+  )
+
+  const nonLoopback = await runLauncher('http://browseros.com')
+  assert(nonLoopback.code !== 0, 'non-loopback override exits non-zero')
+  assert(
+    /loopback/i.test(nonLoopback.stderr),
+    'non-loopback override prints the loopback-rejection guidance',
+  )
+
+  console.log('\nsmoke passed')
 }
 
 main().catch((err) => {
-  console.error('[smoke] FAIL:', err.message)
+  console.error('smoke crashed:', err)
   process.exit(1)
 })
