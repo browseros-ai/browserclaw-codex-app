@@ -16,6 +16,7 @@
  */
 
 import { spawn } from 'node:child_process'
+import { constants } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { discoverBaseUrl } from './discovery.js'
 
@@ -98,31 +99,60 @@ async function main() {
   })
 
   const args = buildMcpRemoteArgs(result.url)
-  // Node refuses to spawn npx.cmd on Windows without a shell (CVE-2024-27980),
-  // so shell out there; the discovered URL is loopback-validated, so no
+  const isWindows = process.platform === 'win32'
+  // `npx` spawns mcp-remote as a grandchild, so a bare child.kill only hits
+  // the npx wrapper and leaves mcp-remote (and us, waiting on it) alive. On
+  // POSIX, `detached` puts the whole chain in its own process group we can
+  // signal as a unit. Windows needs a shell to spawn npx.cmd
+  // (CVE-2024-27980) and has no process groups; the force-exit timer below
+  // is the backstop there. The discovered URL is loopback-validated, so no
   // untrusted input reaches the shell.
   const child = spawn('npx', args, {
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    detached: !isWindows,
+    shell: isWindows,
   })
 
-  const forward = (signal) => {
-    if (!child.killed) child.kill(signal)
+  const exitCodeForSignal = (signal) => 128 + (constants.signals[signal] ?? 15)
+
+  const killChildTree = (signal) => {
+    try {
+      if (!isWindows && child.pid) {
+        process.kill(-child.pid, signal)
+      } else {
+        child.kill(signal)
+      }
+    } catch {
+      // Already gone (ESRCH).
+    }
   }
-  process.on('SIGTERM', () => forward('SIGTERM'))
-  process.on('SIGINT', () => forward('SIGINT'))
+
+  let forceExitTimer = null
+  let shuttingDown = false
+  const shutdown = (signal) => {
+    if (shuttingDown) return
+    shuttingDown = true
+    killChildTree(signal)
+    // Never hang if the child tree ignores the signal: exit anyway shortly.
+    forceExitTimer = setTimeout(() => {
+      process.exit(exitCodeForSignal(signal))
+    }, 2000)
+    forceExitTimer.unref()
+  }
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+  process.on('SIGINT', () => shutdown('SIGINT'))
 
   child.on('error', (err) => {
     logError('failed to spawn mcp-remote (is Node/npx on PATH?)', err)
     process.exit(1)
   })
   child.on('exit', (code, signal) => {
-    if (signal) {
-      process.kill(process.pid, signal)
-      return
-    }
-    process.exit(code ?? 0)
+    if (forceExitTimer) clearTimeout(forceExitTimer)
+    process.exit(signal ? exitCodeForSignal(signal) : (code ?? 0))
   })
+  // Whatever path the launcher exits by, take the detached child group with
+  // it so a force-exit can never orphan mcp-remote holding Codex's pipes.
+  process.on('exit', () => killChildTree('SIGKILL'))
 }
 
 // Only run when spawned as the entry point; importing for tests must not
