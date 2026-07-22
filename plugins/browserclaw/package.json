@@ -1,6 +1,6 @@
 {
   "name": "browserclaw-codex",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "description": "BrowserClaw plugin for OpenAI Codex. Forwards Codex tool calls to a locally running BrowserClaw browser over MCP.",
   "license": "MIT",
@@ -14,16 +14,12 @@
     "url": "https://github.com/browseros-ai/browserclaw-codex-app/issues"
   },
   "type": "module",
-  "main": "dist/wrapper.js",
+  "main": "server/launch.js",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "build": "bun build server/wrapper.js --outfile dist/wrapper.js --target node --format esm --external 'node:*'",
     "test": "node --test",
     "smoke": "node scripts/smoke.js"
-  },
-  "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0"
   }
 }

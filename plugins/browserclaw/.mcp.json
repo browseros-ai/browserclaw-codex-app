@@ -2,7 +2,7 @@
   "mcpServers": {
     "browserclaw": {
       "command": "node",
-      "args": ["./dist/wrapper.js"]
+      "args": ["./server/launch.js"]
     }
   }
 }

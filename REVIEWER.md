@@ -6,13 +6,13 @@ This document walks a reviewer end-to-end from a clean machine to a working test
 
 A small stdio MCP server that the Codex desktop app spawns as a subprocess. It has no tools of its own. It discovers a running BrowserClaw instance on the same machine and forwards Codex's tool calls to BrowserClaw's local MCP endpoint. Every tool Codex sees in `tools/list` comes from BrowserClaw.
 
-The only shipped runtime file is `plugins/browserclaw/dist/wrapper.js`, a single Bun-produced bundle of `plugins/browserclaw/server/*.js`. CI (`.github/workflows/build-check.yml`) fails any PR where the committed bundle drifts from source, so the bundle always corresponds to the reviewable source.
+The plugin runs its source directly: no build step and no committed bundle. Codex spawns `plugins/browserclaw/server/launch.js`, which discovers the live BrowserClaw URL (pure Node, `server/discovery.js`) and then hands the connection to [`mcp-remote`](https://github.com/geelen/mcp-remote), fetched at runtime via `npx`, which bridges Codex's stdio to BrowserClaw's HTTP MCP endpoint. There is no artifact to keep in sync with source.
 
 ## What you need
 
 1. **Codex desktop app**: from https://developers.openai.com/codex/app.
 2. **BrowserClaw**: from https://browseros.com/agents (a Chromium-based browser). Open it once after installing so it initialises its local state.
-3. **Node.js 18 or newer** on PATH. Codex does not bundle a Node runtime; the wrapper needs your system Node. Check with `node --version`.
+3. **Node.js 18 or newer on PATH (required).** Codex does not bundle a Node runtime for third-party plugins, so the plugin cannot run without your system Node. It uses `npx` (bundled with Node) to fetch and run `mcp-remote` on first use. Check with `node --version` and `npx --version`.
 
 No accounts, no API keys, no credentials needed. BrowserClaw runs entirely on the reviewer's machine and uses whatever browser sessions the reviewer already has.
 
@@ -64,21 +64,21 @@ The plugin adds no tools of its own; it forwards BrowserClaw's `tools/list` verb
 | `wait` | Pause for time / text appearance / selector match | read-only |
 | `run` | Execute a server-side script against the browser SDK | destructive |
 
-The wrapper forwards BrowserClaw's tool definitions verbatim; it does not add, validate, or override tools or their annotations.
+The plugin forwards BrowserClaw's tool definitions verbatim through mcp-remote; it does not add, validate, or override tools or their annotations.
 
 ## Debugging
 
-The wrapper logs to stderr, prefixing every line with `[browserclaw]`. Codex captures plugin stderr in its logs directory (under `~/.codex/`; the exact filename depends on the Codex app version).
+The launcher logs to stderr, prefixing every line with `[browserclaw]`. Codex captures plugin stderr in its logs directory (under `~/.codex/`; the exact filename depends on the Codex app version).
 
-A successful connection logs a line like:
+On a successful discovery the launcher logs the base URL and how it found it, then hands off to mcp-remote:
 
 ```
-[browserclaw] connected to BrowserClaw {"baseUrl":"http://127.0.0.1:9200","source":"runtime","serverInfo":{...}}
+[browserclaw] connecting via mcp-remote {"baseUrl":"http://127.0.0.1:9200","source":"runtime"}
 ```
 
-The `source` field indicates how the plugin discovered BrowserClaw's URL: `override` (an explicitly configured `BROWSERCLAW_URL_OVERRIDE` in `~/.codex/config.toml`; loopback only), `runtime` (preferred automatic discovery via `~/.browserclaw/runtime.json`), `manifest`, `log`, or `default`.
+The `source` field indicates how the launcher discovered BrowserClaw's URL: `override` (an explicitly configured `BROWSERCLAW_URL_OVERRIDE` in `~/.codex/config.toml`; loopback only), `runtime` (preferred automatic discovery via `~/.browserclaw/runtime.json`), `manifest`, `log`, or `default`.
 
-When BrowserClaw is unreachable the wrapper logs the discovery state instead (`discovery: not-installed`, `discovery: installed-not-running`, `discovery: override-unreachable`, or `discovery: override-not-loopback`), and returns the matching guidance to the user on the next tool call.
+When BrowserClaw is unreachable the launcher prints the matching guidance (not-installed, installed-not-running, override-unreachable, or override-not-loopback) and exits, so open BrowserClaw before starting the session.
 
 ## Configuration
 

@@ -2,11 +2,6 @@ node_modules/
 .DS_Store
 *.log
 build/
+dist/
 .env
 .env.local
-
-# plugins/browseros/dist/wrapper.js is the COMMITTED runtime artifact —
-# it is what Codex spawns after a marketplace add, and CI verifies it
-# matches the bundled source. Keep generic dist/ ignored elsewhere.
-dist/
-!/plugins/browseros/dist/
